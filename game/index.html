@@ -205,7 +205,7 @@ body.mission-on #missionHud{opacity:1}
 <button class="btn" id="steerLBtn"><span>◀️</span>বামে</button>
 <button class="btn" id="steerRBtn"><span>▶️</span>ডানে</button>
 <div id="startOverlay">
-  <h1>🌴 পদ্ম পুকুর রোড — ওপেন ওয়ার্ল্ড v29</h1>
+  <h1>🌴 পদ্ম পুকুর রোড — ওপেন ওয়ার্ল্ড v31 ⛰️</h1>
   <p>মোবাইল আড়া (landscape) করে দুই হাতে খেলো — বাম হাতে জয়স্টিক, ডান হাতে দৌড় / হাঁটা বাটন। গাড়িতে উঠলেই ওগুলো লুকিয়ে গতি / ব্রেক / স্টিয়ারিং আসবে। কম্পিউটারে মাউস টেনে ক্যামেরা, চাকা ঘুরিয়ে জুম, WASD দিয়ে চলা।<br>
   গ্রামের মিশন ফোনে মেসেজ হয়ে আসবে 📱 — নোটিফিকেশন এলে ফোন বাটনে চাপ দাও, ক্যারেক্টার পকেট থেকে ফোন বের করবে। মেসেজ পড়ে ✅ মিশন নিলাম চাপলেই হলুদ ◆ দাগ আসবে। মিশন শেষে টাকা আর XP পাবে!<br>🌇 v24: সকাল→দুপুর→সোনালি সন্ধ্যা→রাত — সূর্যের সঙ্গে লম্বা ছায়া, আকাশের রং, কুয়াশা আর দোকান/রাস্তার বাতি বদলাবে। ওপরের ঘড়িতে চাপ দিলে বা <b>T</b> চাপলে সময় বদলাতে পারবে।</p>
   <button id="startBtn">▶️ খেলা শুরু করো</button>
@@ -893,10 +893,15 @@ const roadDist=v=>{const m=((v%ROAD_GAP)+ROAD_GAP)%ROAD_GAP;return Math.min(m,RO
 // ===== v30 SPLINE ROAD: মূল গ্রামের রাস্তা মসৃণ বাঁকানো Catmull-Rom spline =====
 // দোকান (বামে) ও পদ্ম পুকুর (ডানে) আগের জায়গাতেই; রাস্তা হালকা S-বাঁক নিয়ে যায়।
 const splinePts=[];
-for(let z=520,i=0;z>=-520;z-=52,i++){
-  const x=(z>150||z<-230)?Math.sin(i*1.35)*7:Math.sin((z+18)/30)*3.1;
+for(let z=520,i=0;z>=-156;z-=52,i++){
+  const x=z>150?Math.sin(i*1.35)*7:Math.sin((z+18)/30)*3.1;
   splinePts.push(new THREE.Vector3(x,0,z));
 }
+// v31 পাহাড়ি switchback: রাস্তা বাঁকে বাঁকে পাহাড় বেয়ে ওঠে, ভিউপয়েন্ট পেরিয়ে নামে
+for(const [x,z,y] of [[-4,-185,1.2],[-30,-218,5.5],[28,-248,10.5],[-34,-278,16],
+  [30,-308,22],[-26,-338,27],[6,-366,31],[36,-394,28.5],[-30,-424,21.5],
+  [24,-454,14],[-12,-486,6],[0,-520,0]])
+  splinePts.push(new THREE.Vector3(x,y,z));
 const splineCurve=new THREE.CatmullRomCurve3(splinePts,false,'catmullrom',.5);
 const splineLen=splineCurve.getLength();
 window.__splineRoad={curve:splineCurve,length:splineLen,points:splinePts.length};
@@ -909,7 +914,7 @@ function splineFrame(u){
 }
 function splinePos(u,lane=0,y=0){
   const f=splineFrame(u);
-  return{pos:new THREE.Vector3(f.pos.x+f.normal.x*lane,y,f.pos.z+f.normal.z*lane),
+  return{pos:new THREE.Vector3(f.pos.x+f.normal.x*lane,f.pos.y+y,f.pos.z+f.normal.z*lane),
          heading:Math.atan2(f.tan.x,f.tan.z),frame:f};
 }
 function ribbonGeometry(width,y,uvScale){
@@ -917,7 +922,7 @@ function ribbonGeometry(width,y,uvScale){
   for(let i=0;i<=seg;i++){
     const u=i/seg,f=splineFrame(u);
     for(const side of[-1,1]){
-      pos.push(f.pos.x+f.normal.x*side*width/2,y,f.pos.z+f.normal.z*side*width/2);
+      pos.push(f.pos.x+f.normal.x*side*width/2,f.pos.y+y,f.pos.z+f.normal.z*side*width/2);
       uv.push(side<0?0:1,u*splineLen/uvScale);
     }
     if(i<seg){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}
@@ -964,6 +969,52 @@ for(const st of roadStrips)if(st.i===0){st.rd.visible=false;st.wk.visible=false;
 
 // ⛰️ TERRAIN DEFORMATION: সমতল মাটি নয় — রাস্তা থেকে দূরে নরম ঢেউ-খেলানো
 // উঁচু-নিচু জমি। রাস্তার কাছে সমতল (গাড়ি চলবে), পুকুরের কাছে গর্ত।
+
+// ===== v31 REALISTIC HILLS: heightmap-noise পাহাড় + রাস্তার bench (cut/fill) =====
+const hillSamples=[];
+for(let i=0;i<=420;i++){const f=splineFrame(i/420);
+  if(f.pos.z<-150)hillSamples.push({x:f.pos.x,z:f.pos.z,y:f.pos.y,u:i/420});}
+const _smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+function hillBase(x,z){
+  if(z>-168||x<-240||x>240)return 0;
+  const gate=_smooth((-168-z)/75);
+  let h=0;
+  for(const [px,pz,peak,sig] of [[-58,-302,40,86],[48,-342,47,94],[0,-398,38,110],
+      [-105,-385,32,92],[102,-292,30,84],[-20,-470,34,105],[70,-455,30,95]]){
+    const dx=x-px,dz=z-pz;
+    h=Math.max(h,peak*Math.exp(-(dx*dx+dz*dz)/(2*sig*sig)));
+  }
+  // heightmap noise: শৈলশিরা ও খাঁজ, ওপরে বেশি
+  const n=(fbm(x*.008+31.4,z*.008-9.1,71)-.5)*11+(fbm(x*.03,z*.03,83)-.5)*3.2;
+  return Math.max(0,(h+n*Math.min(1,h/26))*gate);
+}
+function nearestHillRoad(x,z){
+  // coarse-to-fine: ফোনে হালকা রাখতে প্রতি ৬ নমুনায় খুঁজে আশপাশ refine
+  let bd=1e9,bi=0;
+  for(let i=0;i<hillSamples.length;i+=6){const q=hillSamples[i];
+    const dx=x-q.x,dz=z-q.z,d=dx*dx+dz*dz;if(d<bd){bd=d;bi=i}}
+  const lo=Math.max(0,bi-6),hi=Math.min(hillSamples.length-1,bi+6);
+  for(let i=lo;i<=hi;i++){const q=hillSamples[i];
+    const dx=x-q.x,dz=z-q.z,d=dx*dx+dz*dz;if(d<bd){bd=d;bi=i}}
+  const q=hillSamples[bi];
+  return{d:Math.sqrt(bd),y:q.y,u:q.u};
+}
+const VIEWPOINT={x:6,z:-366,y:31};
+function hillHeight(x,z){
+  const base=hillBase(x,z);
+  if(base<=0.02&&z>-200)return null;
+  const nr=nearestHillRoad(x,z);
+  // রাস্তার bench: 7m পর্যন্ত সমতল রাস্তার উচ্চতা, তারপর কাটা ঢাল বেয়ে পাহাড়ে মেশে
+  let h;
+  if(nr.d<9.5)h=nr.y-.06;
+  else if(nr.d<27){const t=_smooth((nr.d-9.5)/17.5);h=(nr.y-.06)+(base-nr.y+.06)*t;}
+  else h=base;
+  // ভিউপয়েন্টের সমতল চত্বর
+  const vd=Math.hypot(x-VIEWPOINT.x,z-VIEWPOINT.z);
+  if(vd<20){const t=_smooth((vd-11)/9);h=VIEWPOINT.y+(h-VIEWPOINT.y)*t;}
+  return h;
+}
+window.__v31Hill={hillBase,hillHeight,nearestHillRoad,viewpoint:VIEWPOINT};
 function terrainH(x,z){
   const d=Math.min(roadDist(x),roadDist(z));
   let f=clamp((d-7)/23,0,1);f=f*f*(3-2*f);
@@ -971,6 +1022,7 @@ function terrainH(x,z){
   for(const pd of ponds){const dd=Math.hypot(x-pd.x,z-pd.z);
     if(dd<30){let pf=clamp((dd-11)/15,0,1);pf=pf*pf*(3-2*pf);
       h=h*pf-.34*(1-pf);}}
+  if(z<-160){const hh=hillHeight(x,z);if(hh!==null)return hh;}
   return h;
 }
 let groundCX=null,groundCZ=null;
@@ -984,6 +1036,8 @@ function rebuildGround(cx,cz){
     const moist=fbm(wx*.02,wz*.02,47);
     let r=1,g=1,b=1;
     if(h>.55){const t=clamp((h-.55)/1.1,0,1);r=1+.16*t;g=1+.05*t;b=1-.30*t}   // উঁচুতে শুকনো
+    if(h>7){const t=clamp((h-7)/20,0,1)*(.45+moist*.55); // পাহাড়ে পাথুরে ধূসর-বাদামি
+      r=r*(1-t)+.62*t;g=g*(1-t)+.58*t;b=b*(1-t)+.52*t}
     if(h<-.35){const t=clamp((-.35-h)/.9,0,1);r=1-.30*t;g=1-.16*t;b=1-.34*t} // নিচুতে ভেজা গাঢ়
     const v=.90+moist*.20;
     colors[i*3]=r*v;colors[i*3+1]=g*v;colors[i*3+2]=b*v;
@@ -1384,7 +1438,7 @@ function genChunk(cx,cz){
   const local=[]; // এই chunk-এর বাড়ির জায়গা (spacing-এর জন্য)
   // পুকুর: প্রতি ~4 chunk-এ একটা
   let pondC=null;
-  if(!(cx===0&&cz===0)&&Math.floor(rng()*4)===0){
+  if(!(cx===0&&cz===0)&&cz>-2&&Math.floor(rng()*4)===0){
     pondC={x:ox+(rng()<.5?37.5:112.5),z:oz+(rng()<.5?37.5:112.5)};
     const pond=new THREE.Mesh(pondGeo,pondMat);
     pond.rotation.x=-Math.PI/2;pond.position.set(pondC.x,-.18,pondC.z);group.add(pond);
@@ -1403,7 +1457,7 @@ function genChunk(cx,cz){
     const n=RI(2,3);
     for(let i=0;i<n;i++){
       const x=bx+R(-19,19), z=bz+R(-19,19);
-      if(roadDist(x)<14||roadDist(z)<14)continue; if(x>-40&&x<92&&z>-145&&z<48)continue;
+      if(roadDist(x)<14||roadDist(z)<14)continue; if(x>-40&&x<92&&z>-145&&z<48)continue; if(z<-160&&Math.abs(x)<165)continue;
       if(pondC&&Math.hypot(x-pondC.x,z-pondC.z)<30)continue;
       if(local.some(c=>Math.abs(c.x-x)<21&&Math.abs(c.z-z)<21))continue;
       local.push({x,z});
@@ -1414,6 +1468,7 @@ function genChunk(cx,cz){
   // রাস্তার বাতি: chunk-এর মোড়গুলোতে
   for(const rx of[ox,ox+75])for(const rz of[oz,oz+75]){
     const x=rx+ROAD_W/2+1.6, z=rz+ROAD_W/2+1.6;
+    if(z<-160&&Math.abs(x)<165)continue;
     const pole=new THREE.Mesh(poleGeo,poleMat);pole.position.set(x,2.7+terrainH(x,z),z);pole.castShadow=true;group.add(pole);
     const head=new THREE.Mesh(headGeo,new THREE.MeshBasicMaterial({color:0xd8d8c8}));
     head.position.set(x,5.5+terrainH(x,z),z);group.add(head);
@@ -1425,6 +1480,7 @@ function genChunk(cx,cz){
   const scatterValid=(x,z)=>{
     if(x<ox+3||x>ox+CHUNK-3||z<oz+3||z>oz+CHUNK-3)return false; if(x>-24&&x<48&&z>-130&&z<40&&Math.abs(x)>9)return false;
     if(roadDist(x)<ROAD_W/2+3.2||roadDist(z)<ROAD_W/2+3.2)return false;
+    if(z<-155&&Math.abs(x)<180&&nearestHillRoad(x,z).d<10)return false;
     if(pondC&&Math.hypot(x-pondC.x,z-pondC.z)<24)return false;
     if(local.some(c=>Math.abs(c.x-x)<13&&Math.abs(c.z-z)<13))return false;
     return true;
@@ -1552,6 +1608,7 @@ function genChunk(cx,cz){
     while(gpts.length<(IS_MOBILE?380:750)&&gt++<14000){
       const x=ox+R(2,CHUNK-2), z=oz+R(2,CHUNK-2);
       if(roadDist(x)<ROAD_W/2+1.4||roadDist(z)<ROAD_W/2+1.4)continue;
+      if(z<-155&&Math.abs(x)<180&&nearestHillRoad(x,z).d<8)continue;
       if(pondC&&Math.hypot(x-pondC.x,z-pondC.z)<22)continue;
       if(local.some(c=>Math.abs(c.x-x)<11&&Math.abs(c.z-z)<11))continue;
       gpts.push({x,z,s:R(.9,1.7),c:[0xffffff,0xeaf3da,0xdcecc4,0xf4f8e2,0xe2efc8][RI(0,4)]});
@@ -2853,7 +2910,19 @@ function doAction(){
   toast(`◆ ${st.place} এখনো ${bnNum(Math.round(d))}m দূরে — হলুদ দাগ ধরে যাও`);
 }
 
-function collide(x,z,r){ // অসীম দুনিয়া: কোনো সীমানা নেই
+function collide(x,z,r,ox,oz){ // অসীম দুনিয়া: কোনো সীমানা নেই
+  // v31 পাহাড়ের খাড়া ঢালে ঢুকে যাওয়া যাবে না: খাড়া মুখে ধাক্কা খেয়ে স্লাইড
+  if(ox!==undefined&&z<-158){
+    const steep=(tx,tz)=>{
+      const g=Math.hypot(terrainH(tx+1.3,tz)-terrainH(tx-1.3,tz),
+                         terrainH(tx,tz+1.3)-terrainH(tx,tz-1.3))/2.6;
+      return g>1.05&&terrainH(tx,tz)>terrainH(ox,oz)+.30;};
+    if(steep(x,z)){
+      if(!steep(x,oz))z=oz;
+      else if(!steep(ox,z))x=ox;
+      else{x=ox;z=oz;}
+    }
+  }
   for(const c of colliders){
     if(c.r){const dx=x-c.x,dz=z-c.z,d=Math.hypot(dx,dz),min=c.r+r;
       if(d<min&&d>0.001){x=c.x+dx/d*min;z=c.z+dz/d*min}}
@@ -3307,7 +3376,7 @@ requestAnimationFrame(animate);
     // চলাচল সরাসরি জয়স্টিকের দিকেই (শরীর ঘুরতে একটু সময় নিলেও পথ বাঁকবে না)
     let nx=P.x+Math.sin(moveAng)*P.speed*dt;
     let nz=P.z+Math.cos(moveAng)*P.speed*dt;
-    [nx,nz]=collide(nx,nz,.42);P.x=nx;P.z=nz;
+    [nx,nz]=collide(nx,nz,.42,P.x,P.z);P.x=nx;P.z=nz;
     if(P.jumpV||P.jumpY>0){P.jumpY+=P.jumpV*dt;P.jumpV-=13.5*dt;if(P.jumpY<=0){P.jumpY=0;P.jumpV=0}}
     const ph=terrainH(P.x,P.z)+P.jumpY;
     player.root.position.set(P.x,ph,P.z);
@@ -3328,11 +3397,14 @@ requestAnimationFrame(animate);
       v.heading-=steer*dt*clamp(Math.abs(v.speed)/7,0,1)*1.15*Math.sign(v.speed)*(v.type==='bike'?1.25:1);
     let nx=v.x+Math.sin(v.heading)*v.speed*dt;
     let nz=v.z+Math.cos(v.heading)*v.speed*dt;
-    const[ cx,cz]=collide(nx,nz,v.type==='bike'?.8:1.5);
+    const[ cx,cz]=collide(nx,nz,v.type==='bike'?.8:1.5,v.x,v.z);
     if(Math.hypot(cx-nx,cz-nz)>.05&&Math.abs(v.speed)>6){v.speed*=.35;toast('💥 ধাক্কা! আস্তে চালাও')}
     v.x=cx;v.z=cz;P.x=v.x;P.z=v.z;P.heading=v.heading;P.speed=Math.abs(v.speed);
     playerBlob.visible=false;
     v.g.position.set(v.x,terrainH(v.x,v.z),v.z);v.g.rotation.y=v.heading;
+    {const fx=Math.sin(v.heading),fz=Math.cos(v.heading);
+     const slope=(terrainH(v.x+fx*1.6,v.z+fz*1.6)-terrainH(v.x-fx*1.6,v.z-fz*1.6))/3.2;
+     v.g.rotation.x=lerp(v.g.rotation.x,-Math.atan(slope),.18);}
     v.g.rotation.z=lerp(v.g.rotation.z,steer*clamp(Math.abs(v.speed)/30,0,1)*(v.type==='bike'?.38:.06),.12);
     for(const w of v.wheels)w.rotation.x+=v.speed*dt/.34;
     updateSuspension(v,dt);
@@ -3424,6 +3496,7 @@ requestAnimationFrame(animate);
     $('clockTxt').textContent=phase+' '+clock;$('phoneClock').textContent=clock;
     const nv=P.mode==='foot'?nearestVehicle():null;
     $('enterBtn').style.background=nv?'rgba(255,170,0,.85)':'rgba(20,150,70,.5)';
+    for(const st of roadStrips){const show=P.z>-172&&st.i!==0;st.rd.visible=show;st.wk.visible=show;}
     const nearTarget=missionAccepted&&Math.hypot(mission.tx-P.x,mission.tz-P.z)<6;
     $('actionBtn').style.background=nearTarget?'rgba(46,180,90,.9)':'rgba(0,0,0,.32)';
   }
@@ -3522,7 +3595,107 @@ for(let i=0;i<46;i++){const side=i%2?1:-1;const x=side*RR(55,95),z=RR(-190,120);
  cyl(G,.25,.4,h*.45,MAT(0x5a4632,1),x,h*.22,z,6);
  const cm=new THREE.Mesh(leafCardGeo,new THREE.MeshStandardMaterial({color:PK([0x3d7a38,0x4c8a40,0x356e34]),vertexColors:true,flatShading:false,roughness:1}));
  cm.position.set(x,h*.78,z);cm.scale.set(h*.30,h*.26,h*.30);cm.rotation.y=R()*6.28;cm.castShadow=true;G.add(cm)}
-for(const [hx,hz,hs] of [[-130,-160,1],[120,-190,1.3],[0,-260,1.6]]){const hill=new THREE.Mesh(new THREE.SphereGeometry(85*hs,40,20),MAT(0x5f8a63,1));hill.scale.y=.30;hill.position.set(hx,-2,hz);G.add(hill)}
+
+// ===== v31 পাহাড়ের গাছ, পাথর, guard rail, ভিউপয়েন্ট =====
+{
+  const dummy=new THREE.Object3D();
+  // পাহাড়ে গাছ (instanced): রাস্তা থেকে দূরে, খাড়া জায়গা বাদে
+  const treePts=[];let guard=0;
+  while(treePts.length<(IS_MOBILE?170:300)&&guard++<6000){
+    const x=RR(-175,175),z=RR(-505,-185);
+    const h=hillHeight(x,z);if(h===null||h<2.5)continue;
+    if(nearestHillRoad(x,z).d<11)continue;
+    const g=Math.hypot(terrainH(x+2,z)-terrainH(x-2,z),terrainH(x,z+2)-terrainH(x,z-2))/4;
+    if(g>0.85)continue;
+    treePts.push({x,z,h,s:RR(.85,1.7),rot:R()*6.28,pine:R()<.45});
+  }
+  const trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,treePts.length);
+  const canopies=new THREE.InstancedMesh(leafGeo,leafMat,treePts.length);
+  trunks.castShadow=canopies.castShadow=true;canopies.receiveShadow=true;
+  treePts.forEach((t,i)=>{
+    dummy.position.set(t.x,t.h+1.1*t.s,t.z);dummy.rotation.set(0,t.rot,0);
+    dummy.scale.setScalar(t.s);dummy.updateMatrix();trunks.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(t.x,t.h+(t.pine?4.4:3.8)*t.s,t.z);
+    dummy.scale.set(t.s*(t.pine?.62:1.05),t.s*(t.pine?1.5:1.0),t.s*(t.pine?.62:1.05));
+    dummy.updateMatrix();canopies.setMatrixAt(i,dummy.matrix);
+    canopies.setColorAt(i,new THREE.Color(t.pine?0x2d6b40:PK([0x3e7d33,0x4c9140,0x35702e,0x5da34a])));
+  });
+  G.add(trunks,canopies);
+  // পাথর / শিলা
+  const rockPts=[];guard=0;
+  while(rockPts.length<(IS_MOBILE?90:160)&&guard++<4000){
+    const x=RR(-170,170),z=RR(-500,-190);const h=hillHeight(x,z);
+    if(h===null||h<3||nearestHillRoad(x,z).d<8.5)continue;
+    rockPts.push({x,z,h,s:RR(.7,2.6),rot:R()*6.28});
+  }
+  const rocks=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,1),
+    new THREE.MeshStandardMaterial({color:0x8a857c,roughness:.97,flatShading:true}),rockPts.length);
+  rocks.castShadow=rocks.receiveShadow=true;
+  rockPts.forEach((t,i)=>{dummy.position.set(t.x,t.h+t.s*.28,t.z);
+    dummy.rotation.set(t.rot,t.rot*1.7,t.rot*.6);
+    dummy.scale.set(t.s,t.s*.72,t.s*.9);dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix);
+    rocks.setColorAt(i,new THREE.Color().setHSL(.09,.08,.42+R()*.2));});
+  G.add(rocks);
+  // guard rail: পাহাড়ি রাস্তার দুই ধারে খুঁটি + ধাতব রেল + লাল-সাদা প্রতিফলক
+  const railPts=[];
+  for(let i=0;i<=300;i++){const u=i/300,f=splineFrame(u);
+    if(f.pos.y>2.2&&f.pos.z<-175)railPts.push(u);}
+  const postIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.06,.06,.78,7),
+    new THREE.MeshStandardMaterial({color:0xb9bec6,metalness:.65,roughness:.4}),railPts.length*2);
+  const railIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.07,.30,1),
+    new THREE.MeshStandardMaterial({color:0xd7dce2,metalness:.75,roughness:.32}),Math.max(1,(railPts.length-1)*2));
+  const reflIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.15,.15,.05),
+    new THREE.MeshBasicMaterial({color:0xff3b30}),railPts.length*2);
+  postIM.castShadow=true;let pi=0,ri=0;
+  railPts.forEach((u,idx)=>{
+    for(const side of[-1,1]){
+      const sp=splinePos(u,side*5.05,.39);
+      dummy.position.copy(sp.pos);dummy.rotation.set(0,sp.heading,0);dummy.scale.set(1,1,1);
+      dummy.updateMatrix();postIM.setMatrixAt(pi,dummy.matrix);
+      const rp=splinePos(u,side*5.05,.72);
+      dummy.position.copy(rp.pos);dummy.updateMatrix();reflIM.setMatrixAt(pi,dummy.matrix);pi++;
+      if(idx<railPts.length-1){
+        const a=splinePos(u,side*5.05,.62).pos,b=splinePos(railPts[idx+1],side*5.05,.62).pos;
+        dummy.position.copy(a).add(b).multiplyScalar(.5);
+        dummy.rotation.order='YXZ';
+        dummy.rotation.set(-Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),
+          Math.atan2(b.x-a.x,b.z-a.z),0);
+        dummy.scale.set(1,1,a.distanceTo(b)+.15);dummy.updateMatrix();
+        railIM.setMatrixAt(ri++,dummy.matrix);
+      }
+    }
+  });
+  railIM.count=ri;G.add(postIM,railIM,reflIM);
+  // ভিউপয়েন্ট: চত্বর, রেলিং, সাইনবোর্ড, বেঞ্চ, ছাউনি
+  const vp=new THREE.Group();vp.position.set(VIEWPOINT.x,VIEWPOINT.y,VIEWPOINT.z);G.add(vp);
+  const deck=new THREE.Mesh(new THREE.CylinderGeometry(10.5,11.2,.5,36),
+    new THREE.MeshStandardMaterial({map:concreteTex(),roughness:.95}));
+  deck.position.y=.18;deck.receiveShadow=true;vp.add(deck);
+  for(let i=0;i<26;i++){const a=i/26*Math.PI*2;
+    if(Math.abs(Math.sin(a))<.16&&Math.cos(a)<0)continue; // রাস্তার দিক খোলা
+    const px=Math.cos(a)*10.1,pz=Math.sin(a)*10.1;
+    cyl(vp,.05,.05,1.0,MAT(0x9aa2ac,.4,.7),px,.9,pz,7);
+    const a2=(i+1)/26*Math.PI*2;
+    const seg=box(vp,.06,.07,2.5,MAT(0xc8ced6,.35,.75),
+      Math.cos(a+.12)*10.1,1.38,Math.sin(a+.12)*10.1,-(a+.12)+Math.PI/2);
+  }
+  const vs=signMesh(5.6,1.15,'⛰️ পাহাড় ভিউ পয়েন্ট','#0b6e4f');
+  vs.position.set(-6.5,3.1,-6.5);vs.rotation.y=.7;vp.add(vs);
+  cyl(vp,.07,.07,3.0,MAT(0x6a4a30,.9),-8.6,1.5,-5.2,8);
+  cyl(vp,.07,.07,3.0,MAT(0x6a4a30,.9),-4.6,1.5,-7.8,8);
+  for(const [bx,bz,ry] of [[4,-7,.5],[-3,-8.6,.15],[7.5,-2,1.2]]){
+    box(vp,2.2,.12,.55,woodMat('#8a5f3a'),bx,.75,bz,ry);
+    box(vp,2.2,.5,.1,woodMat('#7a5232'),bx-Math.sin(ry)*.3,1.05,bz-Math.cos(ry)*.3,ry);
+    box(vp,.12,.7,.5,MAT(0x555c64,.5,.6),bx-Math.cos(ry)*.9,.38,bz+Math.sin(ry)*.9,ry);
+    box(vp,.12,.7,.5,MAT(0x555c64,.5,.6),bx+Math.cos(ry)*.9,.38,bz-Math.sin(ry)*.9,ry);
+  }
+  // পাহাড়ে ওঠার মুখে সাইনবোর্ড
+  const hs=signMesh(5.2,1.05,'⛰️ পাহাড়ি রাস্তা ↑','#1450d8');
+  const hsp=splinePos(nearestHillRoad(-4,-185).u,6.4,2.6);
+  hs.position.copy(hsp.pos);hs.rotation.y=hsp.heading+Math.PI;G.add(hs);
+  window.__v31Props={trees:treePts.length,rocks:rockPts.length,railPosts:pi};
+}
+
 // 56 hanging shop packets (colourful strips under awnings)
 for(let s=0;s<5;s++){const z=16-s*14;for(let i=0;i<10;i++){box(G,.05,RR(.5,.85),.3,MAT(PK([0xe74c3c,0xf2b01e,0x2e9fd8,0x27ae60,0xe84393,0xf39c12]),.8),-9.05,2.55,z-3+i*.66,RR(-.1,.1),RR(-.07,.07))}}
 // --- Batch1 light/sky extras ---
@@ -3662,6 +3835,19 @@ if(location.hash==='#bike'||location.hash==='#bikeside'||location.hash==='#bikeb
   camPos.set(v.x-Math.sin(view)*4.15,1.85,v.z-Math.cos(view)*4.15);camLook.set(v.x,1.25,v.z)}
 if(location.hash==='#car'){const v=vehicles[1];P.x=v.x;P.z=v.z;enterExit();v.speed=0;camYaw=camYawT=2.6;camPitch=camPitchT=.32;camPos.set(P.x-Math.sin(2.6)*9,4.2,P.z-Math.cos(2.6)*9);camLook.set(P.x,1.1,P.z)}
 
+if(location.hash==='#shothill'||location.hash==='#hill'){
+  const nr=nearestHillRoad(-18,-330), sp=splinePos(nr.u,-1.6,0);
+  const v=vehicles[0];v.x=sp.pos.x;v.z=sp.pos.z;v.heading=sp.heading;
+  v.g.position.set(v.x,terrainH(v.x,v.z),v.z);v.g.rotation.y=v.heading;
+  P.x=v.x;P.z=v.z;P.heading=v.heading;enterExit();v.speed=0;dayT=.435;
+  camYaw=camYawT=v.heading;camPitch=camPitchT=.34;camZoom=1.55;
+  camPos.set(v.x-Math.sin(v.heading)*8,terrainH(v.x,v.z)+4.2,v.z-Math.cos(v.heading)*8);
+  camLook.set(v.x,terrainH(v.x,v.z)+1.3,v.z);
+  marker.visible=false;markerRing.visible=false;markerDiamond.visible=false;
+  notifDelivered=true;$('notifBanner').classList.remove('show','buzz');
+  window.__v31HillShot={x:v.x,z:v.z,y:terrainH(v.x,v.z),u:nr.u};
+}
+window.__v31HillRoad=true;
 if(location.hash==='#spline'||location.hash==='#shotspline'){
   const sp=splinePos(.505,0,0);
   P.x=sp.pos.x;P.z=sp.pos.z;P.heading=sp.heading; // বাঁক বরাবর সামনে তাকানো
