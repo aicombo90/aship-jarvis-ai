@@ -176,6 +176,115 @@ body.mission-on #missionHud{opacity:1}
 </style>
 <style>#compass{display:none!important}#hud{display:none!important}</style><meta name="theme-color" content="#1d6b3c"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head>
 <body>
+<script>
+// ===== v42: ইন-গেম আপডেট সিস্টেম (GitHub version.json) =====
+// APK আবার ইনস্টল না করে নতুন গেম ডাউনলোড হয়ে ফোনের ভেতরে সেভ থাকে (IndexedDB),
+// পরের বার খুললেই নতুন সংস্করণ চলবে।
+(function(){
+var GAME_VERSION=42;
+window.__gameVersion=GAME_VERSION;
+var DEFAULT_BASE='https://raw.githubusercontent.com/aicombo90/aship-jarvis-ai/main/game/';
+function base(){try{return localStorage.getItem('ow3d_update_base')||DEFAULT_BASE}catch(e){return DEFAULT_BASE}}
+function idb(){return new Promise(function(res,rej){
+  var r=indexedDB.open('gram-bangla-update',1);
+  r.onupgradeneeded=function(){r.result.createObjectStore('kv')};
+  r.onsuccess=function(){res(r.result)}; r.onerror=function(){rej(r.error)};});}
+function idbGet(k){return idb().then(function(db){return new Promise(function(res,rej){
+  var q=db.transaction('kv').objectStore('kv').get(k);
+  q.onsuccess=function(){res(q.result)}; q.onerror=function(){rej(q.error)};});});}
+function idbSet(k,v){return idb().then(function(db){return new Promise(function(res,rej){
+  var q=db.transaction('kv','readwrite').objectStore('kv').put(v,k);
+  q.onsuccess=function(){res()}; q.onerror=function(){rej(q.error)};});});}
+// ডাউনলোড করা নতুন সংস্করণ থাকলে সেটাই চালাও (নিজের চেয়ে নতুন হলেই)
+if(!sessionStorage.getItem('ow3d_update_booted')){
+  idbGet('update').then(function(u){
+    if(u&&u.version>GAME_VERSION&&u.html){
+      sessionStorage.setItem('ow3d_update_booted','1');
+      document.open(); document.write(u.html); document.close();
+    }
+  }).catch(function(){});
+}
+var btn,toast,latest=null;
+function showToast(msg,ms){
+  if(!toast){toast=document.createElement('div');
+    toast.style.cssText='position:fixed;top:118px;right:14px;z-index:60;max-width:78vw;'+
+    'background:rgba(0,0,0,.82);color:#fff;padding:12px 16px;border-radius:14px;'+
+    'font-size:16px;font-weight:700;box-shadow:0 4px 18px rgba(0,0,0,.45);display:none';
+    document.body.appendChild(toast);}
+  toast.textContent=msg; toast.style.display='block';
+  clearTimeout(showToast._t); showToast._t=setTimeout(function(){toast.style.display='none'},ms||4200);
+}
+function makeBtn(){
+  btn=document.createElement('button'); btn.id='updateBtn';
+  btn.textContent='🔄 আপডেট';
+  btn.style.cssText='position:fixed;top:72px;right:14px;z-index:60;padding:9px 15px;'+
+    'border:2px solid rgba(255,255,255,.85);border-radius:999px;background:rgba(0,0,0,.55);'+
+    'color:#fff;font-size:15px;font-weight:800;box-shadow:0 3px 12px rgba(0,0,0,.4)';
+  btn.onclick=onUpdateClick;
+  document.body.appendChild(btn);
+}
+function markNew(v){
+  if(!btn)return;
+  btn.textContent='🔴 নতুন আপডেট v'+v+' — চাপ দাও';
+  btn.style.background='#d81b60';
+}
+function checkUpdate(manual){
+  return fetch(base()+'version.json?t='+Date.now(),{cache:'no-store'})
+    .then(function(r){if(!r.ok)throw new Error('version '+r.status);return r.json()})
+    .then(function(v){
+      latest=v; window.__latestVersion=v.version;
+      if(v.version>GAME_VERSION){markNew(v.version);
+        if(manual)showToast('নতুন আপডেট v'+v.version+' এসেছে! বাটনে আবার চাপ দিলে ডাউনলোড হবে।');
+        else showToast('🔴 নতুন আপডেট v'+v.version+' এসেছে — ওপরে ডানদিকের বাটনে চাপ দাও।',6000);
+      }else if(manual)showToast('✅ সবশেষ সংস্করণই চলছে (v'+GAME_VERSION+')');
+      return v;
+    })
+    .catch(function(e){window.__updateError=String(e);
+      if(manual)showToast('আপডেট দেখা গেল না — নেট চালু আছে তো?'); return null;});
+}
+function downloadUpdate(v){
+  btn.disabled=true; btn.textContent='⏳ ডাউনলোড হচ্ছে… ০%';
+  var files=(v.models||[]).slice(); var total=files.length+1, done=0;
+  function prog(){done++;btn.textContent='⏳ ডাউনলোড হচ্ছে… '+Math.round(done/total*100)+'%';}
+  return fetch(base()+(v.index||'index.html')+'?t='+Date.now(),{cache:'no-store'})
+    .then(function(r){if(!r.ok)throw new Error('index '+r.status);return r.text()})
+    .then(function(html){prog();
+      return Promise.all(files.map(function(f){
+        return fetch(base()+f+'?t='+Date.now(),{cache:'no-store'})
+          .then(function(r){if(!r.ok)throw new Error(f+' '+r.status);return r.text()})
+          .then(function(b64){prog();return[f,b64.trim()]});
+      })).then(function(pairs){
+        pairs.forEach(function(p){html=html.split('"file:'+p[0]+'"').join('"'+p[1]+'"')});
+        return html;
+      });
+    })
+    .then(function(html){
+      if(html.indexOf('file:models/')>=0)throw new Error('model inline failed');
+      return idbSet('update',{version:v.version,html:html,at:Date.now()}).then(function(){return html});
+    })
+    .then(function(html){
+      btn.textContent='✅ আপডেট হয়ে গেছে!';
+      showToast('✅ v'+v.version+' ডাউনলোড হয়ে গেছে — এখনই নতুন গেম খুলছে…',3000);
+      sessionStorage.setItem('ow3d_update_booted','1');
+      setTimeout(function(){document.open();document.write(html);document.close();},900);
+    })
+    .catch(function(e){window.__updateError=String(e);btn.disabled=false;
+      btn.textContent='🔴 নতুন আপডেট v'+v.version+' — চাপ দাও';
+      showToast('ডাউনলোড হলো না — নেট দেখে আবার চাপ দাও।');});
+}
+function onUpdateClick(){
+  if(latest&&latest.version>GAME_VERSION){downloadUpdate(latest);return;}
+  btn.textContent='⏳ দেখছি…';
+  checkUpdate(true).then(function(v){
+    if(!(v&&v.version>GAME_VERSION))btn.textContent='🔄 আপডেট';
+  });
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){makeBtn();checkUpdate(false);});
+else{makeBtn();checkUpdate(false);}
+window.__checkUpdate=checkUpdate;
+})();
+</script>
+
 <div id="hud"></div>
 <canvas id="minimap" width="336" height="336"></canvas><div id="compass">N ◆<br><span id="compassDist" style="font-size:22px">120m</span></div><div id="topHud"><div id="avatar">🧑</div><div><div id="healthBar"><div id="healthFill"></div><div id="healthTxt">+ 100</div></div><div style="font-size:13px">Lv. <span id="lvlTxt">7</span> · XP <span id="xpTxt">0</span><div id="xpBarWrap"><div id="xpFill"></div></div></div></div><div class="pill">🪙 ₹ <span id="moneyTxt">1,250</span></div><div class="pill" id="clockPill" title="সময় বদলাও" style="cursor:pointer">🌤️ <span id="clockTxt">সকাল 07:41</span></div><div class="pill">🎒 ⚙️</div></div><div id="missionHud"><span id="missionArrow">⬆️</span> ◆ <span id="missionDist">120</span>m · <span id="missionPlace">চায়ের দোকান</span></div>
 <div id="missionCard"><div id="missionTitle">☕ মিশন ১/৮: চা পৌঁছে দাও</div><div id="missionObj">চায়ের দোকান থেকে চা নাও</div><div id="missionMeta">পুরস্কার ₹১২০ · +৪০ XP</div><div id="missionBarWrap"><div id="missionBar"></div></div><button id="missionListBtn">📜 মিশনের তালিকা</button></div>
@@ -2100,6 +2209,7 @@ function makeUserCar(){
   });
   function buildNode(ni,parent){
     const n=gltf.nodes[ni], o=new THREE.Group(); o.name=n.name||'';
+    if(n.matrix){const m=new THREE.Matrix4().fromArray(n.matrix);m.decompose(o.position,o.quaternion,o.scale);}
     if(n.translation)o.position.fromArray(n.translation);
     if(n.rotation)o.quaternion.fromArray(n.rotation);
     if(n.scale)o.scale.fromArray(n.scale);
@@ -4048,14 +4158,18 @@ function v33BuildGLB(buf){
     const a=gltf.accessors[ai],bv=gltf.bufferViews[a.bufferView];
     const off=binOff+(bv.byteOffset||0)+(a.byteOffset||0);
     const n={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4}[a.type];
+    const CT={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5122:Int16Array,5121:Uint8Array,5120:Int8Array};
+    const Arr=CT[a.componentType]; if(!Arr)throw new Error('glb type '+a.componentType);
     let arr;
-    if(a.componentType===5126)arr=new Float32Array(buf,off,a.count*n);
-    else if(a.componentType===5125)arr=new Uint32Array(buf,off,a.count*n);
-    else if(a.componentType===5123)arr=new Uint16Array(buf,off,a.count*n);
-    else if(a.componentType===5122)arr=new Int16Array(buf,off,a.count*n);
-    else if(a.componentType===5121)arr=new Uint8Array(buf,off,a.count*n);
-    else if(a.componentType===5120)arr=new Int8Array(buf,off,a.count*n);
-    else throw new Error('glb type '+a.componentType);
+    const stride=bv.byteStride||0, elem=n*Arr.BYTES_PER_ELEMENT;
+    if(stride&&stride!==elem){ // interleaved ডেটা আলাদা করা (v42 fix)
+      arr=new Arr(a.count*n);
+      const src=new Uint8Array(buf);
+      for(let i=0;i<a.count;i++){
+        const chunk=new Arr(buf.slice(off+i*stride,off+i*stride+elem));
+        arr.set(chunk,i*n);
+      }
+    }else arr=new Arr(buf,off,a.count*n);
     return{arr,n,normalized:!!a.normalized};
   }
   const matCache={};
@@ -4098,7 +4212,7 @@ function v33BuildGLB(buf){
         const col=acc(pr.attributes.COLOR_0);
         geo.setAttribute('color',new THREE.BufferAttribute(col.arr,col.n,col.normalized));
       }
-      geo.setIndex(new THREE.BufferAttribute(acc(pr.indices).arr,1));
+      if(pr.indices!==undefined)geo.setIndex(new THREE.BufferAttribute(acc(pr.indices).arr,1));
       const mesh=new THREE.Mesh(geo,material(pr.material??0,pr.attributes.COLOR_0!==undefined));
       mesh.castShadow=false;mesh.receiveShadow=true;o.add(mesh);
     }
@@ -4326,7 +4440,8 @@ if(location.hash==='#shotpark'){dayT=.435;P.x=9;P.z=19;P.heading=2.52;
  notifDelivered=true;$('notifBanner').classList.remove('show','buzz');}
 
 // merge meshes by material: অনেক ছোট mesh -> কয়েকটা, ফোনে স্মুথ + ঝিরঝির কম
-window.__mergeByMaterial=function(root){
+window.__mergeByMaterial=function(root){return root;/*v42: merge বন্ধ, ভাঙা আকৃতি হচ্ছিল*/};
+window.__mergeByMaterialOld=function(root){
   root.updateMatrixWorld(true);
   const inv=new THREE.Matrix4().copy(root.matrixWorld).invert();
   const groups=new Map();const meshes=[];
@@ -4648,7 +4763,7 @@ if(location.hash==='#shotphysics'){dayT=.435;P.x=5.8;P.z=13;P.heading=2.5;
 
 
 // ===== STAGE 6: অ্যাপ হিসেবে ইনস্টল (PWA) + অফলাইন =====
-window.__stage='v41-app';
+window.__stage='v42-fixed-models-update';
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
