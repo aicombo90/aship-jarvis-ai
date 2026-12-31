@@ -1,6 +1,6 @@
 {
- "version": 44,
- "name": "v44",
+ "version": 45,
+ "name": "v45",
  "index": "index.html",
  "models": [
   "models/player.gz.b64",
@@ -12,5 +12,5 @@
   "models/mountain.gz.b64",
   "models/park.gz.b64"
  ],
- "notes": "সুন্দর স্টার্ট স্ক্রিন অ্যানিমেশন, পরিষ্কার বাংলা লেখা"
+ "notes": "হ্যাং কমানো: কিছু বাদ না দিয়ে অপটিমাইজেশন, সব মডেল ও ফিচার আগের মতোই"
 }

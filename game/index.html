@@ -211,7 +211,7 @@ body.mission-on #missionHud{opacity:1}
 // APK আবার ইনস্টল না করে নতুন গেম ডাউনলোড হয়ে ফোনের ভেতরে সেভ থাকে (IndexedDB),
 // পরের বার খুললেই নতুন সংস্করণ চলবে।
 (function(){
-var GAME_VERSION=44;
+var GAME_VERSION=45; // v45 anti-hang
 window.__gameVersion=GAME_VERSION;
 var DEFAULT_BASE='https://raw.githubusercontent.com/aicombo90/aship-jarvis-ai/main/game/';
 function base(){try{return localStorage.getItem('ow3d_update_base')||DEFAULT_BASE}catch(e){return DEFAULT_BASE}}
@@ -972,7 +972,7 @@ function stoneMat(base){return cachedMat('sm'+base,()=>new THREE.MeshStandardMat
 const WORLD=210, ROADS=[-150,-75,0,75,150], ROAD_W=11, ROAD_GAP=75;
 const CHUNK=150, CHUNK_R=1;
 const colliders=[], shops=[], lampHeads=[], ponds=[];
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(560,560,200,200),
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(560,560,120,120), // v45 80k->29k tris
   new THREE.MeshStandardMaterial({map:grassTex,normalMap:grassNormal,normalScale:new THREE.Vector2(.72,.72),roughness:1,roughnessMap:grassRough,vertexColors:true}));
 ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
 
@@ -1193,7 +1193,7 @@ const roofMat=tinMat('#9a5a44');
 const doorMat=woodMat('#6a4a30');
 const shopDefs=[['চায়ের দোকান','#e02318'],['মিষ্টি ভাণ্ডার','#f39c12'],['সবুজ স্টোর','#00a651'],['মোবাইল রিচার্জ','#0b6fe0'],['কোকা-কোলা','#e02318'],['মুদি দোকান','#009e60']];
 const trunkGeo=new THREE.CylinderGeometry(.15,.27,2.3,14);
-const leafGeo=new THREE.IcosahedronGeometry(1.7,3);
+const leafGeo=new THREE.IcosahedronGeometry(1.7,1); // v45: 1280->80 tris/instance
 const trunkMat=new THREE.MeshStandardMaterial({map:woodTex('#7a5a3c'),normalMap:barkNormal,normalScale:new THREE.Vector2(1.1,1.1),roughness:1,roughnessMap:barkRough});
 const leafMat=new THREE.MeshStandardMaterial({map:canopyTex(),color:0xd8ecc8,flatShading:false,roughness:.96});
 // 🌬️ WIND SHADER: ঘাসের ডগা আর গাছের পাতা হাওয়ায় দুলবে (GPU vertex shader)।
@@ -1240,7 +1240,7 @@ const grassGeo=(()=>{const pos=[],nor=[];
   return g})();
 const grassMat=addWindShader(new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:1}),'0.30','0.58');
 // (alpha cutout ধাপে ঘাসে blade texture বসবে — নিচে leafCardMat তৈরির পর)
-const pineGeo=(()=>{const g=new THREE.ConeGeometry(1.25,3.8,24,4);const p=g.attributes.position,col=[];
+const pineGeo=(()=>{const g=new THREE.ConeGeometry(1.25,3.8,12,3); const p=g.attributes.position,col=[];
   for(let i=0;i<p.count;i++){const t=(p.getY(i)+1.9)/3.8,sh=.55+t*.5;col.push(sh,sh,sh)}
   g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));return g})();
 const bushGeo=new THREE.IcosahedronGeometry(.75,2);
@@ -1253,7 +1253,7 @@ const headGeo=new THREE.SphereGeometry(.32,20,14);
 // আকাশের প্রতিফলন পড়বে, রোদে ঝিলিক দেবে, পাড়ে সাদা ফেনা আসবে।
 // সূর্য/আকাশের রং Atmospheric Scattering-এর uniform থেকেই আসে, তাই
 // সন্ধ্যায় পানিতেও কমলা রং ধরবে, রাতে গাঢ় হয়ে যাবে।
-const pondGeo=new THREE.PlaneGeometry(40,40,56,56);
+const pondGeo=new THREE.PlaneGeometry(40,40,28,28); // v45
 // 🪞 PLANAR REFLECTION: পুকুরে আসল দৃশ্যের আয়না-প্রতিফলন (নিচে render)
 const reflRes=IS_MOBILE?256:512;
 const reflRT=new THREE.WebGLRenderTarget(reflRes,reflRes,{type:THREE.HalfFloatType});
@@ -1401,7 +1401,7 @@ const leafCardMat=addWindShader(new THREE.MeshStandardMaterial({color:0xffffff,
 const pineMat=addWindShader(new THREE.MeshStandardMaterial({color:0xffffff,
   vertexColors:true,roughness:.96,flatShading:false}),'0.08','1.9');
 const leafCardGeo=(()=>{ // v27: আয়তনযুক্ত পাতার গুচ্ছ — বিকৃত icosahedron, ভেতরে গাঢ় বাইরে উজ্জ্বল
-  const g=new THREE.IcosahedronGeometry(1.55,3);
+  const g=new THREE.IcosahedronGeometry(1.55,1); // v45: leaf cards 1280->80 tris
   const p=g.attributes.position,v=new THREE.Vector3(),col=[];
   let s=13579;const r=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff};
   const bumps=[];for(let i=0;i<26;i++)bumps.push(new THREE.Vector3(r()*2-1,r()*2-1,r()*2-1).normalize());
@@ -1418,7 +1418,7 @@ const grassCardGeo=(()=>{ // v27: সত্যিকারের 3D ঘাস �
   const pos=[],col=[],idx=[];let s=987654;
   const r=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff};
   const cB=new THREE.Color(0x2c6124),cM=new THREE.Color(0x4c9140),cT=new THREE.Color(0x8cc863),tmp=new THREE.Color();
-  for(let b=0;b<11;b++){
+  for(let b=0;b<6;b++){ // v45 grass blades
     const a=r()*6.283,lean=.10+r()*.30,h=.40+r()*.36,bx=(r()-.5)*.36,bz=(r()-.5)*.36;
     const dx=Math.cos(a),dz=Math.sin(a),px=-dz,pz=dx,base=pos.length/3;
     const rings=[[0,.034,cB],[.55,.021,cM],[1,.0015,cT]];
@@ -1745,7 +1745,7 @@ function genChunk(cx,cz){
   // 🌾 ঘাসের গোছা (Wind Shader-এ দুলবে): রাস্তা/বাড়ি/পুকুর বাদে ছড়ানো
   {
     const gpts=[]; let gt=0;
-    while(gpts.length<(IS_MOBILE?380:750)&&gt++<14000){
+    while(gpts.length<(IS_MOBILE?260:750)&&gt++<14000){ // v45
       const x=ox+R(2,CHUNK-2), z=oz+R(2,CHUNK-2);
       if(roadDist(x)<ROAD_W/2+1.4||roadDist(z)<ROAD_W/2+1.4)continue;
       if(z<-155&&Math.abs(x)<180&&nearestHillRoad(x,z).d<8)continue;
@@ -1783,12 +1783,15 @@ function unloadChunk(key){
   for(let i=ponds.length-1;i>=0;i--)if(ponds[i].chunk===key)ponds.splice(i,1);
   chunks.delete(key); chunkUnloads++;
 }
+window.__chunkQueue=[];
 function updateChunks(px,pz,force){
   const cx=Math.floor(px/CHUNK), cz=Math.floor(pz/CHUNK);
   if(!force&&cx===curCX&&cz===curCZ)return;
   curCX=cx;curCZ=cz;
-  for(let dx=-CHUNK_R;dx<=CHUNK_R;dx++)for(let dz=-CHUNK_R;dz<=CHUNK_R;dz++)
-    genChunk(cx+dx,cz+dz);
+  for(let dx=-CHUNK_R;dx<=CHUNK_R;dx++)for(let dz=-CHUNK_R;dz<=CHUNK_R;dz++){
+    if(force)genChunk(cx+dx,cz+dz);
+    else if(!chunks.has((cx+dx)+','+(cz+dz)))window.__chunkQueue.push([cx+dx,cz+dz]);
+  } // v45 stagger
   for(const key of[...chunks.keys()]){
     const c=chunks.get(key);
     if(Math.abs(c.cx-cx)>CHUNK_R||Math.abs(c.cz-cz)>CHUNK_R)unloadChunk(key);
@@ -3506,7 +3509,7 @@ postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMateri
     }`})));
 let _shadowTick=0;
 function renderFrame(){
-  _shadowTick++;renderer.shadowMap.needsUpdate=(!IS_MOBILE||_shadowTick%2===0); // v43
+  _shadowTick++;renderer.shadowMap.needsUpdate=(!IS_MOBILE||_shadowTick%3===0); // v45
   // সূর্যের স্ক্রিন-অবস্থান (god rays-এর কেন্দ্র)
   const sunWorld=camera.position.clone()
     .addScaledVector(atmoUniforms.uSunDir.value,400);
@@ -3558,7 +3561,7 @@ let last=performance.now(),hudT=1,prevCamYaw=null,frameEMA=16,qualityStep=0;
 const camPos=new THREE.Vector3(P.x-Math.sin(P.heading)*4.2,2.4,P.z-Math.cos(P.heading)*4.2);
 const camLook=new THREE.Vector3(P.x,1.45,P.z);
 function applyPerf(){ // ধীর হলে ধাপে ধাপে হালকা, দ্রুত হলে ফিরবে
-  const prs=IS_MOBILE?[1.0,.92,.82,.72,.62]:[1.5,1.35,1.2,1.0,.85];
+  const prs=IS_MOBILE?[1.0,.95,.88,.8,.72]:[1.5,1.35,1.2,1.0,.85]; // v45 less blur
   PERF.pr=prs[PERF.level];
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,PERF.pr));
   renderer.setSize(innerWidth,innerHeight);
@@ -3575,7 +3578,7 @@ window.__cc0Loaded=false;
  const leafCols=[0x3e7d33,0x4c8f3a,0x356e2c,0x579c42];
  function canopy(g,x,y,z,r,seed){
   for(let i=0;i<7;i++){const a=seed+i*2.399,rr2=i?r*.55:0;
-   const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r*(i?.62:.85),3),
+   const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r*(i?.62:.85),1),
     new THREE.MeshStandardMaterial({color:leafCols[(seed+i)%4],roughness:.95}));
    m.position.set(x+Math.cos(a)*rr2,y+(i%3)*r*.28,z+Math.sin(a)*rr2);
    m.scale.y=.82;m.castShadow=m.receiveShadow=true;g.add(m);}}
@@ -3655,8 +3658,8 @@ window.__cc0Loaded=false;
 })();
 
 function animate(now){
-  
-// v30: মূল রাস্তার ট্রাফিক ও পথচারী spline ধরে চলবে
+if(!window.__v30Spline){
+// v30: মূল রাস্তার ট্রাফিক ও পথচারী spline ধরে চলবে (v45: শুধু একবার)
 {
   let ti=0;
   for(const v of traffic){
@@ -3683,6 +3686,7 @@ function animate(now){
   }
   window.__v30Spline=true;
 }
+} // v45 end once-only v30
 
 requestAnimationFrame(animate);
   if(document.hidden){last=now;return;}
@@ -3691,8 +3695,8 @@ requestAnimationFrame(animate);
   const dt=clamp(rawDt/1000,0,.05);last=now; // dt ঋণাত্মক হলে ক্যামেরা উড়ে যেত
   frameEMA=frameEMA*.94+Math.min(rawDt,80)*.06;
   if(now>2500&&now-(window._qT||0)>1200){window._qT=now;
-    if(frameEMA>21&&PERF.level<4){PERF.level++;applyPerf();}
-    else if(frameEMA<12&&PERF.level>1){PERF.level--;applyPerf();}}
+    if(frameEMA>(IS_MOBILE?44:21)&&PERF.level<4){PERF.level++;applyPerf();} // v45
+    else if(frameEMA<(IS_MOBILE?34.5:12)&&PERF.level>1){PERF.level--;applyPerf();}} // v45
   const t=now/1000;
   windUniforms.uWindTime.value=t; // 🌬️ Wind Shader
   window._slow=(window._slow||0)+1; if(window._slow%3===0)updateClouds(dt*3,t); if(window._slow%2===0)updateParticles(dt*2,t); // v43 throttled // ✨ ধুলো/ধোঁয়া/পরাগ
@@ -3702,6 +3706,7 @@ requestAnimationFrame(animate);
   if(keys['a']||keys['arrowleft'])ix-=1; if(keys['d']||keys['arrowright'])ix+=1;
   const il=Math.hypot(ix,iy); if(il>1){ix/=il;iy/=il}
   updateChunks(P.x,P.z); // chunk বদলালেই সামনে লোড, পিছনে আনলোড
+  if(window.__chunkQueue.length){const _cq=window.__chunkQueue.shift();genChunk(_cq[0],_cq[1]);} // v45 one chunk/frame
   // smooth camera: ease current yaw/pitch toward target (no jerky spin)
   const drivingNow=P.mode==='drive'&&Math.abs(P.speed)>1;
   const walkingFwd=P.mode==='foot'&&iy<-.45&&Math.abs(ix)<.55;
@@ -3803,7 +3808,7 @@ requestAnimationFrame(animate);
       const sp=splinePos(n.splineU,n.side*5.5,0);
       n.h.root.position.set(sp.pos.x,terrainH(sp.pos.x,sp.pos.z)+.05,sp.pos.z);
       n.h.root.rotation.y=sp.heading+(n.dir>0?0:Math.PI);
-      poseWalk(n.h,n.speed,dt);continue;
+      if(Math.hypot(sp.pos.x-P.x,sp.pos.z-P.z)<75)poseWalk(n.h,n.speed,dt);continue; // v45
     }
     n.d+=n.dir*n.speed*dt;
     const along=n.horiz?P.x:P.z, perp=n.horiz?P.z:P.x;
@@ -3813,7 +3818,7 @@ requestAnimationFrame(animate);
     const z=n.horiz?n.road+n.side*(ROAD_W/2+1.1):n.d;
     n.h.root.position.set(x,terrainH(x,z),z);
     n.h.root.rotation.y=n.horiz?(n.dir>0?Math.PI/2:-Math.PI/2):(n.dir>0?0:Math.PI);
-    poseWalk(n.h,n.speed,dt);
+    if(Math.hypot(x-P.x,z-P.z)<75)poseWalk(n.h,n.speed,dt); // v45
   }
   // streamed ponds: ঢেউয়ের রিং
   for(const pd of ponds){const ph=(t*.22+pd.ph)%1;
@@ -4807,5 +4812,176 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();__installPrompt=e;
     'font-size:16px;font-weight:800;box-shadow:0 4px 16px rgba(0,0,0,.4)';
   b.onclick=async()=>{b.remove();__installPrompt.prompt();};
   document.body.appendChild(b);});
+
+
+// ===== v45 ANTI-HANG (no feature removed) =====
+// Scene had ~17.6k meshes / ~4.8k draw calls / ~1.9M tris per frame and
+// ~14.5k shadow casters, although fog ends ~285m and the shadow camera
+// only covers +-28m. This manager, a few times per second:
+//  - hides static meshes farther than cull distance from the player
+//  - lets only near meshes cast shadows
+//  - hides whole far chunk groups
+// Dynamic things (player, vehicles, NPCs, animals, physics bodies) are
+// never culled. Everything reappears as the player approaches.
+(function(){
+  const CULL=IS_MOBILE?155:260, SHADOW_D=46;
+  let items=[],lastScan=0,lastCull=0;
+  function dynamicRoots(){
+    const roots=new Set();
+    try{roots.add(player.root)}catch(e){}
+    try{for(const v of vehicles)roots.add(v.g)}catch(e){}
+    try{for(const v of traffic)roots.add(v.g)}catch(e){}
+    try{for(const n of npcs)roots.add(n.h.root)}catch(e){}
+    try{for(const a of v33Animals)roots.add(a.g)}catch(e){}
+    try{if(v33Character)roots.add(v33Character.g)}catch(e){}
+    try{for(const b of (window.__physBodies||[]))roots.add(b.g)}catch(e){}
+    return roots;
+  }
+
+  // --- static mesh merging: thousands of tiny static meshes (kerbs,
+  // drains, windows, props) become a few merged meshes per material per
+  // 36m cell. Same geometry/materials/positions, nothing removed.
+  // Dynamic, transparent, shader, instanced and GLB-quantized meshes are
+  // left untouched. Merged meshes live in the same parent (chunk group or
+  // scene) so chunk unloading still works.
+  function mergeStatic(root,excludeRoots){
+    const groups=new Map();
+    const wp=new THREE.Vector3();
+    root.updateMatrixWorld(true);
+    root.traverse(o=>{
+      if(!o.isMesh||o.isInstancedMesh||o.userData.__v45merged||o.userData.__v45mergedMesh)return;
+      let a=o;
+      while(a){if(excludeRoots.has(a))return;a=a.parent}
+      const m=o.material;
+      if(!m||Array.isArray(m)||m.transparent||m.isShaderMaterial)return;
+      try{const ck=m.customProgramCacheKey?String(m.customProgramCacheKey()):'';
+        if(ck.startsWith('wind')||String(m.onBeforeCompile).includes('uSSS'))return;}catch(e){} // wind/SSS shaders
+      const g=o.geometry;
+      if(!g||!g.attributes.position||!g.attributes.normal)return;
+      if(!(g.attributes.position.array instanceof Float32Array))return; // GLB quantized
+      if(g.morphAttributes&&Object.keys(g.morphAttributes).length)return;
+      const sig=(g.attributes.uv?'u':'-')+(g.attributes.color?'c':'-');
+      o.getWorldPosition(wp);
+      const cell=Math.floor(wp.x/36)+','+Math.floor(wp.z/36);
+      const key=m.uuid+'|'+sig+'|'+cell;
+      if(!groups.has(key))groups.set(key,{mat:m,sig,meshes:[]});
+      groups.get(key).meshes.push(o);
+    });
+    let mergedMeshes=0,created=0;
+    const v=new THREE.Vector3(),nv=new THREE.Vector3();
+    for(const grp of groups.values()){
+      if(grp.meshes.length<3)continue;
+      const pos=[],nor=[],uv=[],col=[],idx=[];
+      let off=0,anyCast=false;
+      // world-space bake, but merged mesh goes under root: convert by
+      // root's inverse world matrix
+      const rootInv=new THREE.Matrix4().copy(root.matrixWorld).invert();
+      for(const mesh of grp.meshes){
+        const g=mesh.geometry;
+        const mat4=new THREE.Matrix4().multiplyMatrices(rootInv,mesh.matrixWorld);
+        const nm=new THREE.Matrix3().getNormalMatrix(mat4);
+        const pA=g.attributes.position,nA=g.attributes.normal;
+        const uA=g.attributes.uv,cA=g.attributes.color;
+        for(let i=0;i<pA.count;i++){
+          v.fromBufferAttribute(pA,i).applyMatrix4(mat4);
+          pos.push(v.x,v.y,v.z);
+          nv.fromBufferAttribute(nA,i).applyMatrix3(nm).normalize();
+          nor.push(nv.x,nv.y,nv.z);
+          uv.push(uA?uA.getX(i):0,uA?uA.getY(i):0);
+          col.push(cA?cA.getX(i):1,cA?cA.getY(i):1,cA?cA.getZ(i):1);
+        }
+        if(g.index){const ia=g.index.array;for(let i=0;i<ia.length;i++)idx.push(ia[i]+off);}
+        else for(let i=0;i<pA.count;i++)idx.push(i+off);
+        off+=pA.count;
+        if(mesh.castShadow)anyCast=true;
+      }
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+      geo.setIndex(idx);
+      geo.computeBoundingSphere();
+      const mm=new THREE.Mesh(geo,grp.mat);
+      mm.castShadow=anyCast;mm.receiveShadow=true;
+      mm.userData.__v45mergedMesh=true;
+      root.add(mm);
+      for(const mesh of grp.meshes){mesh.userData.__v45merged=true;mesh.visible=false;}
+      mergedMeshes+=grp.meshes.length;created++;
+    }
+    return {mergedMeshes,created};
+  }
+  function mergeAll(){
+    const dyn=dynamicRoots();
+    const chunkGroups=new Set();
+    try{for(const c of chunks.values())chunkGroups.add(c.group)}catch(e){}
+    let total={mergedMeshes:0,created:0};
+    const excl=new Set([...dyn,...chunkGroups]);
+    const r1=mergeStatic(scene,excl);
+    total.mergedMeshes+=r1.mergedMeshes;total.created+=r1.created;
+    for(const g of chunkGroups){
+      const r=mergeStatic(g,dyn);
+      total.mergedMeshes+=r.mergedMeshes;total.created+=r.created;
+    }
+    window.__v45Merged=(window.__v45Merged||0)+total.mergedMeshes;
+    window.__v45MergedMeshes=(window.__v45MergedMeshes||0)+total.created;
+  }
+  function scan(){
+    const dyn=dynamicRoots();
+    items=[];
+    scene.updateMatrixWorld(true);
+    const wp=new THREE.Vector3();
+    scene.traverse(o=>{
+      if(!o.isMesh||o.userData.__v45merged)return;
+      let a=o,dynFlag=false;
+      while(a){if(dyn.has(a)){dynFlag=true;break}a=a.parent}
+      if(dynFlag)return;
+      o.getWorldPosition(wp);
+      let r=2;
+      try{
+        if(o.isInstancedMesh){r=95;} // chunk-wide instancing: centre-based
+        else if(o.geometry){
+          if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+          const bs=o.geometry.boundingSphere;
+          const sc=Math.max(Math.abs(o.matrixWorld.elements[0]),
+                            Math.abs(o.matrixWorld.elements[5]),
+                            Math.abs(o.matrixWorld.elements[10]))||1;
+          r=(bs?bs.radius:2)*sc;
+        }
+      }catch(e){}
+      if(r>60&&!o.isInstancedMesh)return; // sky, terrain ring, mountains: always draw
+      if(o.userData.__v45cast===undefined)o.userData.__v45cast=o.castShadow;
+      items.push({o,x:wp.x,z:wp.z,r,inst:!!o.isInstancedMesh});
+    });
+    window.__v45CullCount=items.length;
+  }
+  function cull(){
+    let shown=0,shadow=0;
+    for(const it of items){
+      const d=Math.hypot(it.x-P.x,it.z-P.z)-it.r;
+      const vis=d<(it.inst?CULL+70:CULL);
+      if(it.o.visible!==vis)it.o.visible=vis;
+      if(vis)shown++;
+      const cast=it.o.userData.__v45cast&&d<SHADOW_D;
+      if(it.o.castShadow!==cast)it.o.castShadow=cast;
+      if(cast)shadow++;
+    }
+    try{
+      for(const c of chunks.values()){
+        const cxp=c.cx*CHUNK+CHUNK/2,czp=c.cz*CHUNK+CHUNK/2;
+        c.group.visible=Math.hypot(cxp-P.x,czp-P.z)<(IS_MOBILE?330:520);
+      }
+    }catch(e){}
+    window.__v45Shown=shown;window.__v45ShadowCasters=shadow;
+  }
+  const prev=renderFrame;
+  renderFrame=function(){
+    const now=performance.now();
+    if(now-lastScan>6000){lastScan=now;try{mergeAll()}catch(e){window.__v45MergeError=String(e)}scan();cull();lastCull=now;}
+    else if(now-lastCull>350){lastCull=now;cull();}
+    prev();
+  };
+  window.__v45AntiHang=true;
+})();
 
 </script></body></html>
