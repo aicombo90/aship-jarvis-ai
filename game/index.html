@@ -4153,7 +4153,7 @@ async function v33LoadModels(){
       const n=root.userData.byName;window.__parkRoot=root;
       function place(name,x,z,ry=0,sc=1){
         const src=n[name];if(!src)return null;
-        const c=src.clone(true);c.updateMatrixWorld(true);
+        const c=src.clone(true);if(window.__mergeByMaterial)window.__mergeByMaterial(c);c.updateMatrixWorld(true);
         const bb=new THREE.Box3().setFromObject(c),cen=new THREE.Vector3();bb.getCenter(cen);
         const wrap=new THREE.Group();
         c.position.x-=cen.x;c.position.z-=cen.z;c.position.y-=bb.min.y;
@@ -4180,13 +4180,13 @@ async function v33LoadModels(){
       window.__parkPlaced=true;
     }],
   ];
-  for(const[name,place]of jobs){
+  await Promise.all(jobs.map(async([name,place])=>{
     try{
       const buf=await v33Decode(V33_GZ[name]);
       place(v33BuildGLB(buf));
       window.__v33Models.loaded.push(name);
     }catch(e){window.__v33Models.errors.push(name+': '+e.message)}
-  }
+  }));
   window.__v33Models.ready=true;
   if(!location.hash&&window.__v33Models.loaded.length)
     setTimeout(()=>toast('🐄 নতুন গরু, ছাগল আর দূরে পাহাড় এসেছে!',4200),900);
@@ -4319,11 +4319,55 @@ if(location.hash==='#shotplayer'||location.hash==='#shotplayerwalk'||location.ha
 }
 
 // ===== shot: park =====
-if(location.hash==='#shotpark'){dayT=.435;P.x=7.5;P.z=13.5;P.heading=2.25;
- camYaw=camYawT=2.25;camPitch=camPitchT=.22;camZoom=1.15;
- camPos.set(P.x-Math.sin(2.25)*7,3.4,P.z-Math.cos(2.25)*7);camLook.set(16,1.4,3);
+if(location.hash==='#shotpark'){dayT=.435;P.x=9;P.z=19;P.heading=2.52;
+ camYaw=camYawT=2.52;camPitch=camPitchT=.22;camZoom=1.15;
+ camPos.set(P.x-Math.sin(2.52)*7,3.4,P.z-Math.cos(2.52)*7);camLook.set(16,1.4,3);
  $('startOverlay').style.display='none';marker.visible=false;markerRing.visible=false;markerDiamond.visible=false;
  notifDelivered=true;$('notifBanner').classList.remove('show','buzz');}
+
+// merge meshes by material: অনেক ছোট mesh -> কয়েকটা, ফোনে স্মুথ + ঝিরঝির কম
+window.__mergeByMaterial=function(root){
+  root.updateMatrixWorld(true);
+  const inv=new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const groups=new Map();const meshes=[];
+  root.traverse(o=>{if(o.isMesh)meshes.push(o)});
+  for(const m of meshes){
+    const g=m.geometry;if(!g.attributes.position||!g.index)continue;
+    const key=m.material.uuid;
+    if(!groups.has(key))groups.set(key,{mat:m.material,pos:[],nor:[],uv:[],col:[],idx:[],off:0});
+    const G=groups.get(key);
+    const mat4=new THREE.Matrix4().multiplyMatrices(inv,m.matrixWorld);
+    const nm=new THREE.Matrix3().getNormalMatrix(mat4);
+    const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv,c=g.attributes.color;
+    const v=new THREE.Vector3(),nv=new THREE.Vector3();
+    for(let i=0;i<p.count;i++){
+      v.fromBufferAttribute(p,i).applyMatrix4(mat4);G.pos.push(v.x,v.y,v.z);
+      if(n){nv.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();G.nor.push(nv.x,nv.y,nv.z)}
+      else G.nor.push(0,1,0);
+      G.uv.push(u?u.getX(i):0,u?u.getY(i):0);
+      G.col.push(c?c.getX(i):1,c?c.getY(i):1,c?c.getZ(i):1);
+    }
+    const idx=g.index.array;
+    for(let i=0;i<idx.length;i++)G.idx.push(idx[i]+G.off);
+    G.off+=p.count;
+  }
+  for(const m of meshes)m.parent&&m.parent.remove(m);
+  // খালি গ্রুপ সরানো
+  const empty=[];root.traverse(o=>{if(o!==root&&o.isGroup&&!o.children.length)empty.push(o)});
+  for(const e of empty)e.parent&&e.parent.remove(e);
+  for(const G of groups.values()){
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(G.pos,3));
+    geo.setAttribute('normal',new THREE.Float32BufferAttribute(G.nor,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(G.uv,2));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(G.col,3));
+    geo.setIndex(G.idx);
+    const mesh=new THREE.Mesh(geo,G.mat);
+    mesh.castShadow=true;mesh.receiveShadow=true;root.add(mesh);
+  }
+  return root;
+};
+
 window.__stage='v35-park';
 
 window.__stage='v36-meshopt';window.__meshopt=true;
@@ -4343,7 +4387,7 @@ renderFrame=function(){
     if(v.type!=='car'||v.userCar)continue;
     if(v.bodyG)v.bodyG.visible=false;
     for(const w of v.wheels)w.visible=false;
-    const bodyClone=window.heroCar.bodyG.clone(true);v.g.add(bodyClone);
+    const bodyClone=window.heroCar.bodyG.clone(true);if(window.__mergeByMaterial)window.__mergeByMaterial(bodyClone);v.g.add(bodyClone);
     const newWheels=[];
     for(const w of window.heroCar.wheels){const wc=w.clone(true);wc.visible=true;v.g.add(wc);newWheels.push(wc)}
     v.bodyG=bodyClone;v.wheels=newWheels;
