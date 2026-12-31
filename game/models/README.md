@@ -8,7 +8,7 @@ base64 -d cow-model.glb.b64 > cow-model.glb
 base64 -d goat-model.glb.b64 > goat-model.glb
 base64 -d goat-black-model.glb.b64 > goat-black-model.glb
 base64 -d car-model.glb.b64 > car-model.glb
-base64 -d mountain-model.glb.b64 > mountain-model.glb
+cat mountain-model.glb.b64.part1 mountain-model.glb.b64.part2 mountain-model.glb.b64.part3 | base64 -d > mountain-model.glb
 base64 -d character-blue-tshirt.glb.b64 > character-blue-tshirt.glb
 ```
 
