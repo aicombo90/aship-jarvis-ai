@@ -1,6 +1,6 @@
 {
- "version": 43,
- "name": "v43",
+ "version": 44,
+ "name": "v44",
  "index": "index.html",
  "models": [
   "models/player.gz.b64",
@@ -12,5 +12,5 @@
   "models/mountain.gz.b64",
   "models/park.gz.b64"
  ],
- "notes": "হ্যাং ঠিক: হালকা গ্রাফিক্স, 30fps, কম শ্যাডো"
+ "notes": "সুন্দর স্টার্ট স্ক্রিন অ্যানিমেশন, পরিষ্কার বাংলা লেখা"
 }

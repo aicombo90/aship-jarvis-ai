@@ -174,14 +174,44 @@ body.mission-on #missionHud{opacity:1}
 }
 
 </style>
-<style>#compass{display:none!important}#hud{display:none!important}</style><meta name="theme-color" content="#1d6b3c"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head>
+<style>#compass{display:none!important}#hud{display:none!important}</style><meta name="theme-color" content="#1d6b3c"><link rel="manifest" href="manifest.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><style id="v44-start">
+#startOverlay{overflow:hidden;background:linear-gradient(#69b7ff 0 52%,#bfe8ff 52% 62%,#79c25f 62% 100%);padding:0;gap:0;font-family:system-ui,"Noto Sans Bengali",sans-serif}
+#startOverlay .sun{position:absolute;top:7%;right:9%;width:92px;height:92px;border-radius:50%;background:radial-gradient(circle,#fff8b0,#ffd93b 65%,#ffb300);box-shadow:0 0 55px #ffe66d;animation:sunPulse 3s ease-in-out infinite}
+#startOverlay .cloud{position:absolute;width:150px;height:42px;border-radius:999px;background:rgba(255,255,255,.94);animation:cloudMove 18s linear infinite}
+#startOverlay .cloud:before,#startOverlay .cloud:after{content:"";position:absolute;border-radius:50%;background:inherit}
+#startOverlay .cloud:before{width:70px;height:70px;left:22px;top:-34px}#startOverlay .cloud:after{width:52px;height:52px;right:20px;top:-24px}
+#startOverlay .c1{top:12%;left:-170px}#startOverlay .c2{top:25%;left:-220px;transform:scale(.72);animation-duration:26s;animation-delay:-9s}
+#startOverlay .hill{position:absolute;bottom:29%;width:58vw;height:42vh;border-radius:50% 50% 0 0;background:linear-gradient(160deg,#8fd07a,#3e8f4f)}
+#startOverlay .h1{left:-18vw}#startOverlay .h2{right:-20vw;bottom:31%;background:linear-gradient(200deg,#a8d98a,#4b9a58)}
+#startOverlay .pond{position:absolute;right:5%;bottom:7%;width:28vw;height:13vh;border-radius:50%;background:repeating-radial-gradient(ellipse at center,#8ed8ff 0 9px,#5db9ec 10px 18px);box-shadow:inset 0 0 25px rgba(255,255,255,.7);animation:pondShine 2.4s ease-in-out infinite}
+#startOverlay .road{position:absolute;left:39%;bottom:-4%;width:22vw;height:43vh;background:linear-gradient(90deg,#59616b,#343a42 50%,#59616b);clip-path:polygon(43% 0,57% 0,100% 100%,0 100%)}
+#startOverlay .road:after{content:"";position:absolute;left:48.5%;top:0;width:3%;height:100%;background:repeating-linear-gradient(#fff 0 22px,transparent 22px 48px);animation:roadMove .7s linear infinite}
+#startOverlay .palm{position:absolute;bottom:24%;font-size:92px;filter:drop-shadow(0 8px 5px rgba(0,0,0,.25));animation:palmSway 3s ease-in-out infinite;transform-origin:bottom center}
+#startOverlay .p1{left:7%}#startOverlay .p2{right:9%;font-size:72px;animation-delay:-1.4s}
+#startOverlay .auto{position:absolute;bottom:10%;left:-90px;font-size:58px;animation:autoGo 7s linear infinite;filter:drop-shadow(0 6px 4px rgba(0,0,0,.3))}
+#startOverlay .card{position:relative;z-index:2;margin-top:-4vh;padding:22px 42px 24px;border-radius:28px;background:rgba(8,45,28,.58);border:2px solid rgba(255,255,255,.55);box-shadow:0 18px 45px rgba(0,0,0,.32);backdrop-filter:blur(7px);animation:cardIn .9s cubic-bezier(.2,1.4,.4,1) both}
+#startOverlay h1{font-size:clamp(42px,8vw,78px);line-height:1.05;letter-spacing:1px;color:#fff;text-shadow:0 4px 0 #1d6b3c,0 9px 24px rgba(0,0,0,.45)}
+#startOverlay .sub{margin-top:8px;font-size:clamp(16px,2.6vw,24px);font-weight:700;color:#fff7c2}
+#startBtn{margin-top:20px;font-size:clamp(22px,3.4vw,32px);padding:15px 52px;background:linear-gradient(#ffd54a,#ff9800);color:#442600;animation:btnPulse 1.5s ease-in-out infinite;cursor:pointer}
+#startBtn:active{transform:scale(.96)}
+#startOverlay .load{width:min(420px,72vw);height:14px;margin:20px auto 7px;border-radius:999px;background:rgba(255,255,255,.35);overflow:hidden;border:1px solid rgba(255,255,255,.7)}
+#startOverlay .load i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#37d67a,#c6ff6b);animation:loadFill 2.2s ease forwards}
+#startOverlay .loadTxt{font-size:14px;font-weight:700;color:#fff}
+@keyframes cloudMove{to{transform:translateX(125vw)}}@keyframes sunPulse{50%{transform:scale(1.08)}}
+@keyframes palmSway{50%{transform:rotate(3deg)}}@keyframes autoGo{to{transform:translateX(125vw)}}
+@keyframes roadMove{to{background-position-y:48px}}@keyframes pondShine{50%{filter:brightness(1.18)}}
+@keyframes cardIn{from{opacity:0;transform:translateY(45px) scale(.92)}}
+@keyframes btnPulse{50%{transform:scale(1.06);box-shadow:0 10px 32px rgba(255,170,0,.65)}}
+@keyframes loadFill{to{width:100%}}
+@media(max-height:500px){#startOverlay .card{padding:12px 34px 14px}#startBtn{margin-top:10px;padding:10px 42px}#startOverlay .load{margin-top:11px}}
+</style></head>
 <body>
 <script>
 // ===== v42: ইন-গেম আপডেট সিস্টেম (GitHub version.json) =====
 // APK আবার ইনস্টল না করে নতুন গেম ডাউনলোড হয়ে ফোনের ভেতরে সেভ থাকে (IndexedDB),
 // পরের বার খুললেই নতুন সংস্করণ চলবে।
 (function(){
-var GAME_VERSION=43;
+var GAME_VERSION=44;
 window.__gameVersion=GAME_VERSION;
 var DEFAULT_BASE='https://raw.githubusercontent.com/aicombo90/aship-jarvis-ai/main/game/';
 function base(){try{return localStorage.getItem('ow3d_update_base')||DEFAULT_BASE}catch(e){return DEFAULT_BASE}}
@@ -314,11 +344,12 @@ window.__checkUpdate=checkUpdate;
 <button class="btn" id="steerLBtn"><span>◀️</span>বামে</button>
 <button class="btn" id="steerRBtn"><span>▶️</span>ডানে</button>
 <div id="startOverlay">
-  <h1>🌴 পদ্ম পুকুর রোড — ওপেন ওয়ার্ল্ড v33 ⛰️</h1>
-  <p>মোবাইল আড়া (landscape) করে দুই হাতে খেলো — বাম হাতে জয়স্টিক, ডান হাতে দৌড় / হাঁটা বাটন। গাড়িতে উঠলেই ওগুলো লুকিয়ে গতি / ব্রেক / স্টিয়ারিং আসবে। কম্পিউটারে মাউস টেনে ক্যামেরা, চাকা ঘুরিয়ে জুম, WASD দিয়ে চলা।<br>
-  গ্রামের মিশন ফোনে মেসেজ হয়ে আসবে 📱 — নোটিফিকেশন এলে ফোন বাটনে চাপ দাও, ক্যারেক্টার পকেট থেকে ফোন বের করবে। মেসেজ পড়ে ✅ মিশন নিলাম চাপলেই হলুদ ◆ দাগ আসবে। মিশন শেষে টাকা আর XP পাবে!<br>🌇 v24: সকাল→দুপুর→সোনালি সন্ধ্যা→রাত — সূর্যের সঙ্গে লম্বা ছায়া, আকাশের রং, কুয়াশা আর দোকান/রাস্তার বাতি বদলাবে। ওপরের ঘড়িতে চাপ দিলে বা <b>T</b> চাপলে সময় বদলাতে পারবে।</p>
-  <button id="startBtn">▶️ খেলা শুরু করো</button>
-  <p style="font-size:13px;opacity:.75">বাটন চাপলেই ফুলস্ক্রিন + আড়া স্ক্রিন হয়ে যাবে</p>
+<div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div>
+<div class="hill h1"></div><div class="hill h2"></div><div class="pond"></div><div class="road"></div>
+<div class="palm p1">🌴</div><div class="palm p2">🌴</div><div class="auto">🛺</div>
+<div class="card"><h1>গ্রাম বাংলা</h1><div class="sub">নিজের গ্রামে ঘুরে বেড়াও</div>
+<button id="startBtn">▶ খেলা শুরু</button>
+<div class="load"><i></i></div><div class="loadTxt">গ্রাম সাজানো হচ্ছে…</div></div>
 </div>
 <div id="rotateOverlay"><div class="ph">📱</div>মোবাইলটা আড়া করো বাবু!<br><span style="font-size:14px;font-weight:400;opacity:.85">এই গেম 16:9 আড়া স্ক্রিনে খেলতে হয়</span></div>
 <div id="toast"></div>
