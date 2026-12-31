@@ -1,6 +1,6 @@
 {
- "version": 42,
- "name": "v42",
+ "version": 43,
+ "name": "v43",
  "index": "index.html",
  "models": [
   "models/player.gz.b64",
@@ -12,5 +12,5 @@
   "models/mountain.gz.b64",
   "models/park.gz.b64"
  ],
- "notes": "ভাঙা মডেল ঠিক + ইন-গেম আপডেট বাটন"
+ "notes": "হ্যাং ঠিক: হালকা গ্রাফিক্স, 30fps, কম শ্যাডো"
 }

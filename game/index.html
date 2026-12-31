@@ -181,7 +181,7 @@ body.mission-on #missionHud{opacity:1}
 // APK আবার ইনস্টল না করে নতুন গেম ডাউনলোড হয়ে ফোনের ভেতরে সেভ থাকে (IndexedDB),
 // পরের বার খুললেই নতুন সংস্করণ চলবে।
 (function(){
-var GAME_VERSION=42;
+var GAME_VERSION=43;
 window.__gameVersion=GAME_VERSION;
 var DEFAULT_BASE='https://raw.githubusercontent.com/aicombo90/aship-jarvis-ai/main/game/';
 function base(){try{return localStorage.getItem('ow3d_update_base')||DEFAULT_BASE}catch(e){return DEFAULT_BASE}}
@@ -341,14 +341,14 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), lerp=(a,b,t)=>a+(b-a)*t;
 function angLerp(a,b,t){let d=(b-a)%(Math.PI*2);if(d>Math.PI)d-=Math.PI*2;if(d<-Math.PI)d+=Math.PI*2;return a+d*t}
 
 const IS_MOBILE=(matchMedia&&matchMedia('(pointer:coarse)').matches)||innerWidth<900||(navigator.hardwareConcurrency||8)<=4;
-const PERF={pr:IS_MOBILE?1.35:1.5,level:0,reflEvery:IS_MOBILE?6:3,reflDist:IS_MOBILE?70:110};
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance',stencil:false});
+const PERF={pr:IS_MOBILE?1.0:1.5,level:IS_MOBILE?1:0,reflEvery:IS_MOBILE?9999:3,reflDist:IS_MOBILE?0:110}; // v43 anti-hang
+const renderer=new THREE.WebGLRenderer({antialias:!IS_MOBILE,powerPreference:'high-performance',stencil:false});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,PERF.pr));
 renderer.localClippingEnabled=true;
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.shadowMap.autoUpdate=true; // v29: every-frame shadows (3-frame stepping caused flicker)
+renderer.shadowMap.type=IS_MOBILE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate=false; // v43: shadow every 2nd frame (hang fix)
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=IS_MOBILE?THREE.ACESFilmicToneMapping:THREE.NoToneMapping; // মোবাইলে সরাসরি render, post বাদ
 renderer.toneMappingExposure=IS_MOBILE?1.12:1.0;
@@ -356,17 +356,17 @@ renderer.toneMappingExposure=1.0;
 document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x87c5eb);
-scene.fog=new THREE.Fog(0xbfe3f7,IS_MOBILE?150:190,IS_MOBILE?420:560);
-const camera=new THREE.PerspectiveCamera(54,innerWidth/innerHeight,.3,IS_MOBILE?430:560); // v29 near plane: depth precision, less z-fight
+scene.fog=new THREE.Fog(0xbfe3f7,IS_MOBILE?95:190,IS_MOBILE?285:560);
+const camera=new THREE.PerspectiveCamera(54,innerWidth/innerHeight,.3,IS_MOBILE?300:560); // v29 near plane: depth precision, less z-fight
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);if(typeof postRT!=='undefined')postRT.setSize(innerWidth,innerHeight)});
 
 const hemi=new THREE.HemisphereLight(0xcfe8ff,0x6a8f5a,.95); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff2d8,2.2);
 sun.castShadow=true;
-const shadowRes=IS_MOBILE?1536:2048;
+const shadowRes=IS_MOBILE?1024:2048;
 sun.shadow.mapSize.set(shadowRes,shadowRes); sun.shadow.radius=2.6;
 sun.shadow.normalBias=.06;
-sun.shadow.camera.left=-42;sun.shadow.camera.right=42;sun.shadow.camera.top=42;sun.shadow.camera.bottom=-42;
+sun.shadow.camera.left=IS_MOBILE?-28:-42;sun.shadow.camera.right=IS_MOBILE?28:42;sun.shadow.camera.top=IS_MOBILE?28:42;sun.shadow.camera.bottom=IS_MOBILE?-28:-42;
 sun.shadow.camera.near=20;sun.shadow.camera.far=340; sun.shadow.bias=-0.00005;
 scene.add(sun); scene.add(sun.target);
 
@@ -2673,9 +2673,9 @@ function makeParticles(count,color,opacity,additive){
   return{points,pos,life,size,vel:new Float32Array(count*3),decay:new Float32Array(count),
          head:0,count,geo};
 }
-const dust=makeParticles(IS_MOBILE?220:500,0xc9b18a,.12,false);
-const exhaust=makeParticles(IS_MOBILE?90:200,0x9aa0a6,.14,false);
-const pollen=makeParticles(IS_MOBILE?36:70,0xfff2b0,.18,true);
+const dust=makeParticles(IS_MOBILE?70:500,0xc9b18a,.12,false);
+const exhaust=makeParticles(IS_MOBILE?35:200,0x9aa0a6,.14,false);
+const pollen=makeParticles(IS_MOBILE?10:70,0xfff2b0,.18,true);
 for(let i=0;i<pollen.count;i++){ // চারদিকে ভাসমান কণা
   pollen.pos[i*3]=P.x+rr(-34,34);pollen.pos[i*3+1]=rr(.4,5.5);pollen.pos[i*3+2]=P.z+rr(-34,34);
   pollen.life[i]=1;pollen.size[i]=rr(.03,.07);}
@@ -3475,7 +3475,7 @@ postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMateri
     }`})));
 let _shadowTick=0;
 function renderFrame(){
-  renderer.shadowMap.needsUpdate=true; // v29 no shadow stepping
+  _shadowTick++;renderer.shadowMap.needsUpdate=(!IS_MOBILE||_shadowTick%2===0); // v43
   // সূর্যের স্ক্রিন-অবস্থান (god rays-এর কেন্দ্র)
   const sunWorld=camera.position.clone()
     .addScaledVector(atmoUniforms.uSunDir.value,400);
@@ -3527,7 +3527,7 @@ let last=performance.now(),hudT=1,prevCamYaw=null,frameEMA=16,qualityStep=0;
 const camPos=new THREE.Vector3(P.x-Math.sin(P.heading)*4.2,2.4,P.z-Math.cos(P.heading)*4.2);
 const camLook=new THREE.Vector3(P.x,1.45,P.z);
 function applyPerf(){ // ধীর হলে ধাপে ধাপে হালকা, দ্রুত হলে ফিরবে
-  const prs=IS_MOBILE?[1.35,1.2,1.05,.9,.75]:[1.5,1.35,1.2,1.0,.85];
+  const prs=IS_MOBILE?[1.0,.92,.82,.72,.62]:[1.5,1.35,1.2,1.0,.85];
   PERF.pr=prs[PERF.level];
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,PERF.pr));
   renderer.setSize(innerWidth,innerHeight);
@@ -3654,17 +3654,17 @@ function animate(now){
 }
 
 requestAnimationFrame(animate);
-  if(document.hidden){last=now;return;} // অফস্ক্রিনে pause
+  if(document.hidden){last=now;return;}
+  if(IS_MOBILE&&now-(window._lastF||0)<31)return; window._lastF=now; // v43 30fps cap, no hang/heat // অফস্ক্রিনে pause
   const rawDt=now-last;
   const dt=clamp(rawDt/1000,0,.05);last=now; // dt ঋণাত্মক হলে ক্যামেরা উড়ে যেত
   frameEMA=frameEMA*.94+Math.min(rawDt,80)*.06;
-  if(now>3500&&now-(window._qT||0)>2200){window._qT=now;
-    if(frameEMA>27&&PERF.level<4){PERF.level++;applyPerf();}
-    else if(frameEMA<15.5&&PERF.level>0){PERF.level--;applyPerf();}}
+  if(now>2500&&now-(window._qT||0)>1200){window._qT=now;
+    if(frameEMA>21&&PERF.level<4){PERF.level++;applyPerf();}
+    else if(frameEMA<12&&PERF.level>1){PERF.level--;applyPerf();}}
   const t=now/1000;
   windUniforms.uWindTime.value=t; // 🌬️ Wind Shader
-  updateClouds(dt,t); // ☁️ Volumetric Clouds ভাসবে
-  updateParticles(dt,t); // ✨ ধুলো/ধোঁয়া/পরাগ
+  window._slow=(window._slow||0)+1; if(window._slow%3===0)updateClouds(dt*3,t); if(window._slow%2===0)updateParticles(dt*2,t); // v43 throttled // ✨ ধুলো/ধোঁয়া/পরাগ
   // input vector
   let ix=joy.x,iy=joy.y;
   if(keys['w']||keys['arrowup'])iy-=1; if(keys['s']||keys['arrowdown'])iy+=1;
@@ -3807,7 +3807,7 @@ requestAnimationFrame(animate);
   const clock=updateSky(dt);
   // HUD
   hudT+=dt;
-  if(hudT>.15){hudT=0;
+  if(hudT>(IS_MOBILE?.34:.15)){hudT=0;
     const md=Math.round(Math.hypot(mission.tx-P.x,mission.tz-P.z));
     drawMinimap();$('moneyTxt').textContent=P.money.toLocaleString('en-IN');$('lvlTxt').textContent=P.level;
     $('xpTxt').textContent=P.xp;$('xpFill').style.width=Math.min(100,P.xp/(P.level*100)*100)+'%';
@@ -3865,12 +3865,12 @@ for(let z=-64;z<36;z+=8){for(const sx of[-6.9,6.9]){box(G,.7,.05,.5,drainMat,sx,
 for(let z=-70;z<38;z+=2.2){for(const sx of[-7.35,7.35]){const k=box(G,.42,.16,2.0,MAT(PK([0x9a958c,0x8b867e,0xa39d92]),.95),sx,.08,z+RR(-.1,.1),RR(-.02,.02));k.rotation.z=RR(-.015,.015)}}
 // 49 grass clumps (instanced crossed blades simplified as cones) + 51 stones
 {
- const inst=new THREE.InstancedMesh(grassCardGeo,grassMat,IS_MOBILE?450:800);const d=new THREE.Object3D();const col=new THREE.Color();
- for(let i=0;i<(IS_MOBILE?450:800);i++){const side=R()<.72?1:-1;const x=side>0?RR(7.8,17):RR(-9.5,-7.8);const z=RR(-78,40);d.position.set(x,.04,z);d.rotation.set(0,R()*6.28,0);const sc=RR(1.0,1.9);d.scale.set(sc,sc*RR(.9,1.5),sc);d.updateMatrix();inst.setMatrixAt(i,d.matrix);inst.setColorAt(i,col.setHSL(.27+R()*.04,.3,.55+R()*.22))}
+ const inst=new THREE.InstancedMesh(grassCardGeo,grassMat,IS_MOBILE?170:800);const d=new THREE.Object3D();const col=new THREE.Color();
+ for(let i=0;i<(IS_MOBILE?170:800);i++){const side=R()<.72?1:-1;const x=side>0?RR(7.8,17):RR(-9.5,-7.8);const z=RR(-78,40);d.position.set(x,.04,z);d.rotation.set(0,R()*6.28,0);const sc=RR(1.0,1.9);d.scale.set(sc,sc*RR(.9,1.5),sc);d.updateMatrix();inst.setMatrixAt(i,d.matrix);inst.setColorAt(i,col.setHSL(.27+R()*.04,.3,.55+R()*.22))}
  inst.instanceMatrix.needsUpdate=true;if(inst.instanceColor)inst.instanceColor.needsUpdate=true;G.add(inst);
  const stone=new THREE.DodecahedronGeometry(.16,0);const sm=MAT(0x8d8880,1);
- const si=new THREE.InstancedMesh(stone,sm,IS_MOBILE?120:220);
- for(let i=0;i<(IS_MOBILE?120:220);i++){const side=R()<.5?-1:1;d.position.set(side*RR(6.8,10.5),.07,RR(-76,38));d.rotation.set(R()*3,R()*3,R()*3);const sc=RR(.4,1.6);d.scale.set(sc,sc*.6,sc);d.updateMatrix();si.setMatrixAt(i,d.matrix);si.setColorAt(i,col.setHSL(.08,.08,.38+R()*.25))}
+ const si=new THREE.InstancedMesh(stone,sm,IS_MOBILE?45:220);
+ for(let i=0;i<(IS_MOBILE?45:220);i++){const side=R()<.5?-1:1;d.position.set(side*RR(6.8,10.5),.07,RR(-76,38));d.rotation.set(R()*3,R()*3,R()*3);const sc=RR(.4,1.6);d.scale.set(sc,sc*.6,sc);d.updateMatrix();si.setMatrixAt(i,d.matrix);si.setColorAt(i,col.setHSL(.08,.08,.38+R()*.25))}
  si.instanceMatrix.needsUpdate=true;if(si.instanceColor)si.instanceColor.needsUpdate=true;si.castShadow=true;G.add(si);
 }
 // 50 mud patches + footprints near pond/shops
