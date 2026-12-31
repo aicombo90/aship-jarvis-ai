@@ -890,6 +890,76 @@ function updateRoads(px,pz){
   }
 }
 const roadDist=v=>{const m=((v%ROAD_GAP)+ROAD_GAP)%ROAD_GAP;return Math.min(m,ROAD_GAP-m)};
+// ===== v30 SPLINE ROAD: মূল গ্রামের রাস্তা মসৃণ বাঁকানো Catmull-Rom spline =====
+// দোকান (বামে) ও পদ্ম পুকুর (ডানে) আগের জায়গাতেই; রাস্তা হালকা S-বাঁক নিয়ে যায়।
+const splinePts=[];
+for(let z=520,i=0;z>=-520;z-=52,i++){
+  const x=(z>150||z<-230)?Math.sin(i*1.35)*7:Math.sin((z+18)/30)*3.1;
+  splinePts.push(new THREE.Vector3(x,0,z));
+}
+const splineCurve=new THREE.CatmullRomCurve3(splinePts,false,'catmullrom',.5);
+const splineLen=splineCurve.getLength();
+window.__splineRoad={curve:splineCurve,length:splineLen,points:splinePts.length};
+function splineFrame(u){
+  u=((u%1)+1)%1;
+  const pos=splineCurve.getPointAt(u), tan=splineCurve.getTangentAt(u);
+  tan.y=0; tan.normalize();
+  const normal=new THREE.Vector3(-tan.z,0,tan.x); // বাম দিক
+  return{pos,tan,normal,u};
+}
+function splinePos(u,lane=0,y=0){
+  const f=splineFrame(u);
+  return{pos:new THREE.Vector3(f.pos.x+f.normal.x*lane,y,f.pos.z+f.normal.z*lane),
+         heading:Math.atan2(f.tan.x,f.tan.z),frame:f};
+}
+function ribbonGeometry(width,y,uvScale){
+  const seg=620,pos=[],uv=[],idx=[];
+  for(let i=0;i<=seg;i++){
+    const u=i/seg,f=splineFrame(u);
+    for(const side of[-1,1]){
+      pos.push(f.pos.x+f.normal.x*side*width/2,y,f.pos.z+f.normal.z*side*width/2);
+      uv.push(side<0?0:1,u*splineLen/uvScale);
+    }
+    if(i<seg){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);g.computeVertexNormals();return g;
+}
+const splineRoadTex=roadTex.clone();splineRoadTex.repeat.set(1,1);splineRoadTex.needsUpdate=true;
+const splineRoadMat=new THREE.MeshStandardMaterial({map:splineRoadTex,normalMap:asphaltNormal,
+  normalScale:new THREE.Vector2(.55,.55),roughness:1,roughnessMap:asphaltRough,
+  polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+const splineWalkMat=walkMat.clone();
+splineWalkMat.polygonOffset=true;splineWalkMat.polygonOffsetFactor=-1;splineWalkMat.polygonOffsetUnits=-1;
+const splineWalk=new THREE.Mesh(ribbonGeometry(12.6,.045,7),splineWalkMat);
+splineWalk.receiveShadow=true;scene.add(splineWalk);
+const splineRoad=new THREE.Mesh(ribbonGeometry(9.0,.07,15),splineRoadMat);
+splineRoad.receiveShadow=true;scene.add(splineRoad);
+// কেন্দ্রের সোজা স্ট্রিপ লুকানো — তার জায়গায় spline রাস্তা
+for(const st of roadStrips)if(st.i===0){st.rd.visible=false;st.wk.visible=false;}
+// বাঁকের ধারে প্রতিফলক খুঁটি (রাতে/দূরে বাঁক বোঝা যায়)
+{
+  const postGeo=new THREE.CylinderGeometry(.055,.07,1.05,8);
+  const postMat=new THREE.MeshStandardMaterial({color:0xf2f2ee,roughness:.6});
+  const capMat=new THREE.MeshBasicMaterial({color:0xffcf3f});
+  const posts=new THREE.InstancedMesh(postGeo,postMat,72);
+  const caps=new THREE.InstancedMesh(new THREE.BoxGeometry(.16,.16,.05),capMat,72);
+  const d=new THREE.Object3D();let n=0;
+  for(let i=0;i<36;i++){
+    const u=.30+i*.0115; // hero গ্রামের আশপাশে
+    for(const side of[-1,1]){
+      const sp=splinePos(u,side*5.15,.52);
+      d.position.copy(sp.pos);d.rotation.set(0,sp.heading,0);d.updateMatrix();
+      posts.setMatrixAt(n,d.matrix);
+      const cp=splinePos(u,side*5.15,1.02);
+      d.position.copy(cp.pos);d.updateMatrix();caps.setMatrixAt(n,d.matrix);n++;
+    }
+  }
+  posts.count=caps.count=n;posts.castShadow=true;scene.add(posts,caps);
+}
+
 
 
 // ⛰️ TERRAIN DEFORMATION: সমতল মাটি নয় — রাস্তা থেকে দূরে নরম ঢেউ-খেলানো
@@ -1504,9 +1574,10 @@ function unloadChunk(key){
   scene.remove(c.group);
   c.group.traverse(o=>{
     if(o.geometry&&!sharedGeo.has(o.geometry))o.geometry.dispose();
-    if(o.material&&!sharedMat.has(o.material)){
-      if(o.material.map)o.material.map.dispose();
-      o.material.dispose();
+    const mats=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);
+    for(const m of mats)if(m&&!sharedMat.has(m)){
+      if(m.map&&m.map.dispose)m.map.dispose();
+      if(m.dispose)m.dispose();
     }
   });
   for(let i=colliders.length-1;i>=0;i--)if(colliders[i].chunk===key)colliders.splice(i,1);
@@ -2803,6 +2874,13 @@ function drawMinimap(){
   const offX=((P.x%ROAD_GAP)+ROAD_GAP)%ROAD_GAP, offZ=((P.z%ROAD_GAP)+ROAD_GAP)%ROAD_GAP;
   for(let d=-offX;d<W/scale;d+=ROAD_GAP)mm.fillRect(W/2+(d)*scale-5,0,10,H);
   for(let d=-offZ;d<H/scale;d+=ROAD_GAP)mm.fillRect(0,H/2+(d)*scale-1,W,2);
+  // v30 spline road on minimap
+  mm.strokeStyle='#f5f5f0';mm.lineWidth=13;mm.lineCap='round';mm.beginPath();
+  for(let i=0;i<=90;i++){const f=splineFrame(i/90);
+    const x=W/2+(f.pos.x-P.x)*scale,y=H/2+(f.pos.z-P.z)*scale;
+    i?mm.lineTo(x,y):mm.moveTo(x,y);}
+  mm.stroke();mm.strokeStyle='#3c4046';mm.lineWidth=10;mm.stroke();
+  mm.strokeStyle='rgba(245,215,110,.9)';mm.lineWidth=1.6;mm.setLineDash([7,7]);mm.stroke();mm.setLineDash([]);
   mm.fillStyle='#ff8c1a';
   for(const sh of shops){const x=W/2+(sh.x-P.x)*scale,y=H/2+(sh.z-P.z)*scale;
     if(x>0&&x<W&&y>0&&y<H){mm.beginPath();mm.arc(x,y,3,0,7);mm.fill()}}
@@ -3157,7 +3235,36 @@ window.__cc0Loaded=false;
 })();
 
 function animate(now){
-  requestAnimationFrame(animate);
+  
+// v30: মূল রাস্তার ট্রাফিক ও পথচারী spline ধরে চলবে
+{
+  let ti=0;
+  for(const v of traffic){
+    if(v.road===0||ti<5){
+      v.spline=true;
+      v.splineU=.38+ti*.045;
+      v.dir=(ti%2? -1:1);
+      const sp=splinePos(v.splineU,-2.35*v.dir,0);
+      v.x=sp.pos.x;v.z=sp.pos.z;v.heading=sp.heading+(v.dir>0?0:Math.PI);
+      v.g.position.set(v.x,.07,v.z);v.g.rotation.y=v.heading;
+    }
+    ti++;
+  }
+  let ni=0;
+  for(const n of npcs){
+    if(n.road===0||n.heroX!==undefined||ni<8){
+      n.spline=true;
+      n.splineU=.44+ni*.018;
+      if(!n.side)n.side=ni%2?1:-1;
+      const sp=splinePos(n.splineU,n.side*5.5,0);
+      n.h.root.position.set(sp.pos.x,.05,sp.pos.z);
+    }
+    ni++;
+  }
+  window.__v30Spline=true;
+}
+
+requestAnimationFrame(animate);
   if(document.hidden){last=now;return;} // অফস্ক্রিনে pause
   const rawDt=now-last;
   const dt=clamp(rawDt/1000,0,.05);last=now; // dt ঋণাত্মক হলে ক্যামেরা উড়ে যেত
@@ -3234,6 +3341,17 @@ function animate(now){
   // traffic
   for(const v of traffic){
     v.speed=lerp(v.speed,v.cruise,dt*.5);
+    if(v.spline){
+      v.splineU+=v.dir*v.speed*dt/splineLen;
+      if(v.splineU>0.985)v.splineU=0.015; if(v.splineU<0.015)v.splineU=0.985;
+      const sp=splinePos(v.splineU,-2.35*v.dir,0);
+      v.x=sp.pos.x;v.z=sp.pos.z;
+      const th=sp.heading+(v.dir>0?0:Math.PI);
+      v.heading=angLerp(v.heading,th,1-Math.pow(.001,dt));
+      v.g.position.set(v.x,terrainH(v.x,v.z)+.07,v.z);v.g.rotation.y=v.heading;
+      for(const w of v.wheels)w.rotation.x+=v.speed*dt/.34;
+      updateSuspension(v,dt);continue;
+    }
     let nx=v.x, nz=v.z;
     if(v.horiz)nx+=v.dir*v.speed*dt;else nz+=v.dir*v.speed*dt;
     // turn at some intersections
@@ -3253,6 +3371,14 @@ function animate(now){
   }
   // npcs
   for(const n of npcs){
+    if(n.spline){
+      n.splineU+=n.dir*n.speed*dt/splineLen;
+      if(n.splineU>0.985)n.splineU=0.015; if(n.splineU<0.015)n.splineU=0.985;
+      const sp=splinePos(n.splineU,n.side*5.5,0);
+      n.h.root.position.set(sp.pos.x,terrainH(sp.pos.x,sp.pos.z)+.05,sp.pos.z);
+      n.h.root.rotation.y=sp.heading+(n.dir>0?0:Math.PI);
+      poseWalk(n.h,n.speed,dt);continue;
+    }
     n.d+=n.dir*n.speed*dt;
     const along=n.horiz?P.x:P.z, perp=n.horiz?P.z:P.x;
     if(Math.abs(n.d-along)>270)n.d+=450*Math.sign(along-n.d);
@@ -3535,4 +3661,12 @@ if(location.hash==='#bike'||location.hash==='#bikeside'||location.hash==='#bikeb
   camYaw=camYawT=view;camPitch=camPitchT=.16;
   camPos.set(v.x-Math.sin(view)*4.15,1.85,v.z-Math.cos(view)*4.15);camLook.set(v.x,1.25,v.z)}
 if(location.hash==='#car'){const v=vehicles[1];P.x=v.x;P.z=v.z;enterExit();v.speed=0;camYaw=camYawT=2.6;camPitch=camPitchT=.32;camPos.set(P.x-Math.sin(2.6)*9,4.2,P.z-Math.cos(2.6)*9);camLook.set(P.x,1.1,P.z)}
+
+if(location.hash==='#spline'||location.hash==='#shotspline'){
+  const sp=splinePos(.505,0,0);
+  P.x=sp.pos.x;P.z=sp.pos.z;P.heading=sp.heading; // বাঁক বরাবর সামনে তাকানো
+  player.root.rotation.y=P.heading;player.root.position.set(P.x,.07,P.z);
+  camYaw=camYawT=P.heading;camPitch=camPitchT=.42;camZoom=1.9;dayT=.435;
+  marker.visible=false;markerRing.visible=false;markerDiamond.visible=false;
+}
 </script></body></html>
